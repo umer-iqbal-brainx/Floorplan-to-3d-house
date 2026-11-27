@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { buildGraph, dist, planToPx, project, splitTJunctions } from "./postprocess.js";
+import { buildGraph, dist, planToPx, project, splitTJunctions, swingNormal } from "./postprocess.js";
 import type { PostprocessResult, RawExtraction, Vec2 } from "./types.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -96,6 +96,80 @@ export function scoreWalls(gt: Seg[], pred: Seg[], tolPx: number): WallScore {
   };
 }
 
+/** Optional GT openings (synthetic plans): position along GT wall `wall` in metres from its (x1,y1). */
+export interface GtOpening { kind: string; wall: number; from_m: number; to_m: number; hinge?: "start" | "end"; swing?: "left" | "right" }
+
+export interface OpeningScore {
+  gtOpenings: number; predOpenings: number; matched: number; kindCorrect: number;
+  gtDoors: number; doorsMatched: number; hingeCorrect: number;
+  /** Matched GT doors that have a swing side; the denominator for swingCorrect. */
+  swingChecked: number; swingCorrect: number;
+}
+
+const DOOR_FAMILY = new Set(["door", "sliding_door", "double_door", "garage_door"]);
+/** Exact kind, or both in the door family (door, sliding, double, garage). */
+const kindMatches = (a: string, b: string) => a === b || (DOOR_FAMILY.has(a) && DOOR_FAMILY.has(b));
+
+/**
+ * Openings matched one-to-one by midpoint distance (<= 2 * tol px). For hinged doors, hinge is
+ * correct if the predicted hinge point is the GT hinge end, swing if the leaf opens to the same
+ * side of the wall. Kind counts as correct on an exact match or when both are door-family kinds.
+ * Swing is only checked for GT doors that have a swing. All compared in original image px.
+ */
+export function scoreOpenings(gt: GroundTruth & { openings?: GtOpening[]; m_per_px?: number }, res: PostprocessResult, tolPx: number): OpeningScore | null {
+  if (!gt.openings || !gt.m_per_px) return null;
+  const pxPerM = 1 / gt.m_per_px;
+  const G = gt.openings.map((o) => {
+    const w = gt.walls[o.wall]!;
+    const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+    const u = { x: (w.x2 - w.x1) / L, y: (w.y2 - w.y1) / L };
+    const at = (d: number) => ({ x: w.x1 + u.x * d * pxPerM, y: w.y1 + u.y * d * pxPerM });
+    const a = at(o.from_m), b = at(o.to_m);
+    const s = o.swing === "left" ? 1 : -1; // visual left of travel in a y-down image is (uy, -ux)
+    const swing = o.swing ? { x: s * u.y, y: -s * u.x } : null;
+    return { o, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, hinge: o.hinge === "start" ? a : b, swing };
+  });
+  const wallById = new Map(res.plan.walls.map((w) => [w.id, w]));
+  const P = res.plan.openings.flatMap((o) => {
+    const w = wallById.get(o.wallId);
+    if (!w) return [];
+    const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    const half = o.widthM / 2 / L;
+    const at = (t: number) => planToPx({ x: w.a.x + t * (w.b.x - w.a.x), y: w.a.y + t * (w.b.y - w.a.y) }, res.mPerPx, res.imageHeightPx);
+    const s = at(o.t - half), e = at(o.t + half), mid = at(o.t);
+    let swing: Vec2 | null = null;
+    if (o.swing) {
+      const n = swingNormal(w, o.swing);
+      const tip = planToPx({ x: (w.a.x + w.b.x) / 2 + n.x, y: (w.a.y + w.b.y) / 2 + n.y }, res.mPerPx, res.imageHeightPx);
+      const c = planToPx({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, res.mPerPx, res.imageHeightPx);
+      swing = { x: tip.x - c.x, y: tip.y - c.y };
+    }
+    return [{ o, mid, hinge: o.hinge === "start" ? s : o.hinge === "end" ? e : null, swing }];
+  });
+  const pairs: { i: number; j: number; d: number }[] = [];
+  G.forEach((g, i) => P.forEach((p, j) => { const d = dist(g.mid, p.mid); if (d <= 2 * tolPx) pairs.push({ i, j, d }); }));
+  pairs.sort((a, b) => a.d - b.d);
+  const uG = new Set<number>(), uP = new Set<number>();
+  const sc: OpeningScore = { gtOpenings: G.length, predOpenings: P.length, matched: 0, kindCorrect: 0, gtDoors: G.filter((g) => g.o.hinge).length, doorsMatched: 0, hingeCorrect: 0, swingChecked: 0, swingCorrect: 0 };
+  for (const { i, j } of pairs) {
+    if (uG.has(i) || uP.has(j)) continue;
+    uG.add(i); uP.add(j);
+    const g = G[i]!, p = P[j]!;
+    sc.matched++;
+    if (kindMatches(g.o.kind, p.o.kind)) sc.kindCorrect++;
+    if (g.o.hinge) {
+      sc.doorsMatched++;
+      const gEnd = g.hinge, gOther = { x: 2 * g.mid.x - gEnd.x, y: 2 * g.mid.y - gEnd.y };
+      if (p.hinge && dist(p.hinge, gEnd) < dist(p.hinge, gOther)) sc.hingeCorrect++;
+      if (g.swing) {
+        sc.swingChecked++;
+        if (p.swing && p.swing.x * g.swing.x + p.swing.y * g.swing.y > 0) sc.swingCorrect++;
+      }
+    }
+  }
+  return sc;
+}
+
 interface CallFile { cost_usd: number | null; latency_ms: number; usage: { input_tokens: number; output_tokens: number } | null; model: string; fallback_ran: boolean }
 
 function main() {
@@ -107,6 +181,7 @@ function main() {
     },
   });
   const rows: Record<string, unknown>[] = [];
+  const openingRows: string[] = [];
   const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
   console.log("| Plan | Pass | Tol px | GT segs | Pred segs | Seg recall | Seg precision | Len recall | Len precision | Mean endpoint err px | Cost USD | Latency s |");
   console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
@@ -127,9 +202,16 @@ function main() {
       if (!existsSync(fp)) continue;
       const res = JSON.parse(readFileSync(fp, "utf8")) as PostprocessResult;
       const s = scoreWalls(gtSegs, predictedSegments(res), tol);
-      rows.push({ plan: name, pass, ...s, costUsd: cost, latencyMs: latency, fallback });
+      const os = scoreOpenings(gt, res, tol);
+      rows.push({ plan: name, pass, ...s, openings: os, costUsd: cost, latencyMs: latency, fallback });
+      if (os) openingRows.push(`| ${name} | ${pass} | ${os.matched}/${os.gtOpenings} (pred ${os.predOpenings}) | ${os.kindCorrect}/${os.matched} | ${os.hingeCorrect}/${os.doorsMatched} | ${os.swingCorrect}/${os.swingChecked} |`);
       console.log(`| ${name} | ${pass} | ${tol} | ${s.gtSegments} | ${s.predSegments} | ${pct(s.segRecall)} | ${pct(s.segPrecision)} | ${pct(s.lenRecall)} | ${pct(s.lenPrecision)} | ${s.meanEndpointErrPx?.toFixed(1) ?? "-"} | ${cost === null ? "-" : cost.toFixed(3)} | ${latency === null ? "-" : (latency / 1000).toFixed(0)} |`);
     }
+  }
+  if (openingRows.length) {
+    console.log("\n| Plan | Pass | Openings found | Kind correct | Door hinge correct | Door swing correct |");
+    console.log("|---|---|---|---|---|---|");
+    for (const r of openingRows) console.log(r);
   }
   writeFileSync(path.join(values.out, "scores.json"), JSON.stringify(rows, null, 2));
 }

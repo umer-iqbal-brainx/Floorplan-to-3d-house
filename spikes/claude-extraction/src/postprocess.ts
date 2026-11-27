@@ -124,8 +124,11 @@ export function buildGraph(raw: RawExtraction, tol: number, snapDeg: number, war
   const uy = new UnionFind(nodes.length);
   for (const w of walls) {
     const d = sub(nodes[w.b]!, nodes[w.a]!);
-    if (Math.abs(d.y) <= tanSnap * Math.abs(d.x)) uy.union(w.a, w.b);
-    else if (Math.abs(d.x) <= tanSnap * Math.abs(d.y)) ux.union(w.a, w.b);
+    // Snap only small corrections: within snapDeg AND moving an end by at most tol px.
+    // Real plans have slightly angled walls (Spike C floor plans: 2 to 4 degrees over 1000 px);
+    // an angle-only rule straightened those and moved the wall end by 25 px.
+    if (Math.abs(d.y) <= Math.min(tanSnap * Math.abs(d.x), tol)) uy.union(w.a, w.b);
+    else if (Math.abs(d.x) <= Math.min(tanSnap * Math.abs(d.y), tol)) ux.union(w.a, w.b);
   }
   const snapped = nodes.map((n) => ({ ...n }));
   for (const g of ux.groups().values()) {

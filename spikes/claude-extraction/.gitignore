@@ -3,3 +3,4 @@ node_modules/
 out/
 # Sample plans whose licence does not allow committing go here:
 samples/private/
+*.log

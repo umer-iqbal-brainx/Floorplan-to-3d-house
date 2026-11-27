@@ -35,6 +35,13 @@ describe("buildGraph", () => {
     expect(a!.b).toBe(b!.a);
   });
 
+  it("keeps a long, slightly angled wall angled when snapping would move it more than tol", () => {
+    const w: string[] = [];
+    // 2.7 degrees over 1000 px: 47 px offset, far above the 8 px tolerance
+    const g = buildGraph(raw([wall("slant", 700, 100, 747, 1100)], [], 1200), 8, 5, w);
+    expect(g.nodes[g.walls[0]!.b]!.x - g.nodes[g.walls[0]!.a]!.x).toBeCloseTo(47);
+  });
+
   it("drops zero-length and duplicate walls", () => {
     const w: string[] = [];
     const g = buildGraph(raw([wall("a", 10, 10, 90, 10), wall("z", 50, 50, 52, 51), wall("dup", 90, 10, 10, 10)]), 8, 5, w);
