@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wall Tracer</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 12px; }
+  #bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  #wrap { position: relative; display: inline-block; border: 1px solid #ccc; }
+  canvas { display: block; cursor: crosshair; }
+  textarea { width: 100%; height: 160px; font: 12px ui-monospace, monospace; margin-top: 8px; }
+</style>
+</head>
+<body>
+<!-- Ground-truth wall tracer for Spike C. Click start, click end = one wall CENTRELINE.
+     Endpoints snap to existing endpoints within 8 px; walls within 5 degrees snap to 0/90.
+     Esc cancels the current wall, Backspace removes the last wall. Coordinates are in
+     ORIGINAL image pixels. Output matches score.ts: { image, walls: [{x1,y1,x2,y2}] }. -->
+<div id="bar">
+  <input type="file" id="file" accept="image/*">
+  <button id="undo">Undo</button>
+  <button id="export">Export JSON</button>
+  <label>Zoom <input type="range" id="zoom" min="0.25" max="2" step="0.05" value="1"></label>
+  <span id="status">Load an image.</span>
+</div>
+<div id="wrap"><canvas id="c" width="10" height="10"></canvas></div>
+<textarea id="out" placeholder="Exported JSON appears here. Paste existing JSON and press Import to continue a trace."></textarea>
+<button id="import">Import</button>
+<script>
+const c = document.getElementById("c"), ctx = c.getContext("2d");
+const img = new Image();
+let walls = [], start = null, mouse = null, zoom = 1;
+const SNAP = 8, ORTHO = Math.tan(5 * Math.PI / 180);
+
+function toImg(e) {
+  const r = c.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
+}
+function snapPoint(p) {
+  let best = null, bd = SNAP / zoom;
+  for (const w of walls) for (const q of [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }]) {
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d <= bd) { bd = d; best = q; }
+  }
+  return best ? { ...best } : { x: Math.round(p.x), y: Math.round(p.y) };
+}
+function orthoSnap(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (Math.abs(dy) <= ORTHO * Math.abs(dx)) return { x: b.x, y: a.y };
+  if (Math.abs(dx) <= ORTHO * Math.abs(dy)) return { x: a.x, y: b.y };
+  return b;
+}
+function draw() {
+  c.width = img.naturalWidth * zoom; c.height = img.naturalHeight * zoom;
+  ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
+  ctx.drawImage(img, 0, 0);
+  ctx.lineWidth = 2 / zoom;
+  for (const w of walls) {
+    ctx.strokeStyle = "rgba(255,0,0,0.8)";
+    ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke();
+    ctx.fillStyle = "red";
+    for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) { ctx.beginPath(); ctx.arc(x, y, 3 / zoom, 0, 7); ctx.fill(); }
+  }
+  if (start && mouse) {
+    const b = orthoSnap(start, snapPoint(mouse));
+    ctx.strokeStyle = "rgba(0,120,255,0.9)";
+    ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  document.getElementById("status").textContent = `${walls.length} walls` + (start ? " (click end point)" : "");
+}
+c.addEventListener("click", (e) => {
+  const p = snapPoint(toImg(e));
+  if (!start) { start = p; }
+  else {
+    const b = orthoSnap(start, p);
+    if (Math.hypot(b.x - start.x, b.y - start.y) > 2) walls.push({ x1: start.x, y1: start.y, x2: b.x, y2: b.y });
+    start = null;
+  }
+  draw();
+});
+c.addEventListener("mousemove", (e) => { mouse = toImg(e); if (start) draw(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { start = null; draw(); }
+  if (e.key === "Backspace" && document.activeElement.tagName !== "TEXTAREA") { walls.pop(); draw(); e.preventDefault(); }
+});
+document.getElementById("undo").onclick = () => { walls.pop(); draw(); };
+document.getElementById("zoom").oninput = (e) => { zoom = Number(e.target.value); draw(); };
+document.getElementById("file").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  img.onload = () => { walls = []; start = null; draw(); };
+  img.src = URL.createObjectURL(f);
+};
+document.getElementById("export").onclick = () => {
+  document.getElementById("out").value = JSON.stringify({
+    source: "hand-traced with tools/trace.html",
+    image: { width: img.naturalWidth, height: img.naturalHeight }, walls,
+  }, null, 1);
+};
+document.getElementById("import").onclick = () => {
+  const j = JSON.parse(document.getElementById("out").value); walls = j.walls || []; draw();
+};
+</script>
+</body>
+</html>

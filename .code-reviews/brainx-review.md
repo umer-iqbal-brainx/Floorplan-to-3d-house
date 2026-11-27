@@ -1,17 +1,13 @@
 ---
-diff_hash: a96608ab51effab6db9a4cf40850731908d8b28de5c9b5485564587e19c6663c
-reviewed_at: 2026-11-27T14:25:11Z
+diff_hash: df8b1e59fb03a7159b2971c3ab8732050963b33b11485c9ac2abcc63caaf9154
+reviewed_at: 2026-11-27T14:21:12Z
 ---
 
 ## Summary
 
-Merge of M0-3 (`claude/m0-ha-push-2a3100`, head `6ccfb56`) into `main`. It adds the Home Assistant companion integration `ha/floorplan3d_push/` (admin-only GLB upload endpoint, info endpoint, config flow, pytest tests), the Vite + TypeScript spike page `spikes/ha-push/`, the Spike B write-up `docs/spikes/ha-push.md`, and the branch's ledger entries and review records. The merge is clean: the staged tree matches `6ccfb56` for every non-review file the branch touched.
+Adds `spikes/claude-extraction/src/preview3d.ts`, a throwaway script that reads `plandoc.pass2.json` (or `plandoc.json`) from one or more `out/<name>` folders and writes a self-contained Three.js page, `out/preview3d.html`. The page stacks the floors, cuts openings out of walls (sill/head infill, glass for windows, a 70 degree leaf for doors) and draws room floor polygons. Also adds a one-line README entry and `.claude/launch.json`, which serves `out/` on 127.0.0.1:8765 with `python3 -m http.server`. The previous review file is removed (staged deletion).
 
-Fresh review. The previous `brainx-review.md` belonged to commit `840a01b`, which is already finalized in the ledger. Scope: all changes (option b, everything staged with `git add -A`). `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
-
-Stack: no marker matched at the repo root (root `package.json` has no React, NestJS or Express; the integration is Python, the spike is plain Vite + TS). Generic review applied, plus Home Assistant integration conventions.
-
-Re-read the integration and spike code in full. Path validation (regex, resolved direct-child checks, symlink escape), admin gating, `cors_allowed = False`, the shared request byte budget, executor-side path checks and the atomic write all hold up, and nothing new turned up in them. Integration checks after the merge: `infra/docker-compose.ha.yml` mounts `ha/floorplan3d_push/custom_components/floorplan3d_push`, which now exists, so `floorplan3d_push:` in `configuration.yaml` resolves without the override. CORS already lists `http://localhost:5180`. Root ESLint and Prettier ignore `ha/` and `spikes/`, and `pnpm-workspace.yaml` only covers `apps/*` and `packages/*`, so CI (`typecheck`, `lint`, `test`, `audit`) is unaffected. Tests were not re-run here (no `.venv` or `node_modules` in this checkout). The files are byte-identical to the branch commit, where the earlier review recorded 55 pytest and 8 node tests passing. The only findings are pre-merge notes that the merge has made stale.
+Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched (TypeScript/Node spike), so the generic criteria were applied. `tsc --noEmit`: clean. The script runs on `out/floor1..3` and writes the page. The coordinate mapping checks out: plan (x, y) to three (x, elevation, -y), wall `rotation.y = atan2(dy, dx)` and room shapes rotated -90 degrees about X all agree. `heightM`/`sillM` are present on the plandoc openings (from `toSharedPlan.ts` defaults), though not on the local `PlanOpening` type. Inline JSON escapes `<`, the server binds to loopback only, and `out/` is git-ignored, so the generated HTML is not committed.
 
 ## Findings
 
@@ -21,46 +17,22 @@ Re-read the integration and spike code in full. Path validation (regex, resolved
 
 ### Medium (0)
 
-### Low (2)
-- **infra/docker-compose.ha.yml:16** — The comment says "Until that branch is merged, set FP3D_PUSH_COMPONENT_DIR to its folder in the m0-ha-push checkout". This merge brings `ha/` into `main`, so the instruction is now stale and points readers at a branch checkout they no longer need. *(maintainability)*
+### Low (3)
+- **spikes/claude-extraction/src/preview3d.ts:68** — The door-leaf branch runs for every non-window, non-"opening" kind, but only `kind === "door"` draws anything. For `double_door`, `sliding_door` and `garage_door` the hinge/tip maths is computed and thrown away, and those openings render as empty holes without saying so. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Reword to say the default mounts `ha/floorplan3d_push/...` from this repo and that `FP3D_PUSH_COMPONENT_DIR` is an optional override. Keep the variable; it does no harm.
-- **docs/spikes/floor3d-card.md:160** — The Spike A doc still says the integration "lives in `ha/` on the m0-ha-push branch. Until that is merged, set `FP3D_PUSH_COMPONENT_DIR`...", and line 134 ties "no config errors" to that override. After this merge both are out of date. *(maintainability)*
+  - ai_reasoning: Either limit the block to `door` (and comment that other door kinds are left as plain gaps on purpose), or draw something for them, e.g. two half leaves for `double_door`. floor1 has a `double_door` that currently shows as a bare gap.
+- **spikes/claude-extraction/src/preview3d.ts:52** — `wallById` is built but never used. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Update both lines to say the integration is in `ha/floorplan3d_push/` on `main` and the default mount works with no extra setup. This is the contract doc M3 builds on, so it should describe the state of `main`.
+  - ai_reasoning: Dead code. Remove it.
+- **spikes/claude-extraction/src/preview3d.ts:86** — The floor toggle label is built with `innerHTML` plus `f.name` (the folder basename from argv). A folder name containing markup is injected into the page. The input is local and developer-supplied, so the risk is minimal, but `textContent` costs nothing and matches the `<` escaping already done for the JSON. *(security)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Create the checkbox with `document.createElement("input")` and append `document.createTextNode(" " + f.name)` instead of using `innerHTML`.
 
 ## Reviewed files
-- docs/spikes/ha-push.md
-- ha/floorplan3d_push/.gitignore
-- ha/floorplan3d_push/README.md
-- ha/floorplan3d_push/custom_components/__init__.py
-- ha/floorplan3d_push/custom_components/floorplan3d_push/__init__.py
-- ha/floorplan3d_push/custom_components/floorplan3d_push/config_flow.py
-- ha/floorplan3d_push/custom_components/floorplan3d_push/const.py
-- ha/floorplan3d_push/custom_components/floorplan3d_push/manifest.json
-- ha/floorplan3d_push/custom_components/floorplan3d_push/storage.py
-- ha/floorplan3d_push/custom_components/floorplan3d_push/strings.json
-- ha/floorplan3d_push/custom_components/floorplan3d_push/translations/en.json
-- ha/floorplan3d_push/custom_components/floorplan3d_push/views.py
-- ha/floorplan3d_push/hacs.json
-- ha/floorplan3d_push/pytest.ini
-- ha/floorplan3d_push/requirements_test.txt
-- ha/floorplan3d_push/tests/__init__.py (empty)
-- ha/floorplan3d_push/tests/conftest.py (not re-read: byte-identical to the branch commit reviewed earlier)
-- ha/floorplan3d_push/tests/test_config_flow.py (not re-read: byte-identical to the branch commit reviewed earlier)
-- ha/floorplan3d_push/tests/test_storage.py (not re-read: byte-identical to the branch commit reviewed earlier)
-- ha/floorplan3d_push/tests/test_views.py (not re-read: byte-identical to the branch commit reviewed earlier)
-- spikes/ha-push/.gitignore
-- spikes/ha-push/index.html (not re-read: byte-identical to the branch commit reviewed earlier)
-- spikes/ha-push/package.json
-- spikes/ha-push/src/glb.ts
-- spikes/ha-push/src/lovelace.test.ts (not re-read: byte-identical to the branch commit reviewed earlier)
-- spikes/ha-push/src/lovelace.ts
-- spikes/ha-push/src/main.ts
-- spikes/ha-push/tsconfig.json
-- spikes/ha-push/vite.config.ts
-- spikes/ha-push/package-lock.json (skipped: lockfile, no dependency changes since branch review)
-- .code-reviews/ledger.jsonl, .code-reviews/records/*.md (skipped: pipeline-owned files from the merged branch)
-- Context read, not in diff: infra/docker-compose.ha.yml, infra/ha-config/configuration.yaml, docs/spikes/floor3d-card.md, eslint.config.js, .prettierignore, pnpm-workspace.yaml, .github/workflows/ci.yml
+- .claude/launch.json
+- .code-reviews/brainx-review.md (staged deletion of the previous review, not reviewed)
+- spikes/claude-extraction/README.md
+- spikes/claude-extraction/src/preview3d.ts

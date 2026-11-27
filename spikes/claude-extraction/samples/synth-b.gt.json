@@ -1,0 +1,148 @@
+{
+  "source": "synthetic (src/synth.ts), BrainX-owned",
+  "image": {
+    "width": 1032,
+    "height": 852
+  },
+  "m_per_px": 0.016666666666666666,
+  "walls": [
+    {
+      "x1": 96,
+      "y1": 96,
+      "x2": 936,
+      "y2": 96
+    },
+    {
+      "x1": 936,
+      "y1": 96,
+      "x2": 936,
+      "y2": 456
+    },
+    {
+      "x1": 936,
+      "y1": 456,
+      "x2": 576,
+      "y2": 456
+    },
+    {
+      "x1": 576,
+      "y1": 456,
+      "x2": 576,
+      "y2": 756
+    },
+    {
+      "x1": 576,
+      "y1": 756,
+      "x2": 96,
+      "y2": 756
+    },
+    {
+      "x1": 96,
+      "y1": 756,
+      "x2": 96,
+      "y2": 96
+    },
+    {
+      "x1": 396,
+      "y1": 96,
+      "x2": 396,
+      "y2": 756
+    },
+    {
+      "x1": 96,
+      "y1": 456,
+      "x2": 396,
+      "y2": 456
+    },
+    {
+      "x1": 696,
+      "y1": 96,
+      "x2": 696,
+      "y2": 456
+    },
+    {
+      "x1": 696,
+      "y1": 276,
+      "x2": 936,
+      "y2": 276
+    }
+  ],
+  "openings": [
+    {
+      "kind": "door",
+      "wall": 4,
+      "from_m": 6,
+      "to_m": 7,
+      "hinge": "end",
+      "swing": "left"
+    },
+    {
+      "kind": "door",
+      "wall": 6,
+      "from_m": 2,
+      "to_m": 2.9,
+      "hinge": "start",
+      "swing": "right"
+    },
+    {
+      "kind": "door",
+      "wall": 6,
+      "from_m": 8,
+      "to_m": 8.9,
+      "hinge": "end",
+      "swing": "left"
+    },
+    {
+      "kind": "door",
+      "wall": 8,
+      "from_m": 1,
+      "to_m": 1.8,
+      "hinge": "start",
+      "swing": "left"
+    },
+    {
+      "kind": "door",
+      "wall": 8,
+      "from_m": 4,
+      "to_m": 4.8,
+      "hinge": "end",
+      "swing": "left"
+    },
+    {
+      "kind": "window",
+      "wall": 0,
+      "from_m": 1.5,
+      "to_m": 3.5
+    },
+    {
+      "kind": "window",
+      "wall": 0,
+      "from_m": 6.5,
+      "to_m": 8.5
+    },
+    {
+      "kind": "window",
+      "wall": 0,
+      "from_m": 11,
+      "to_m": 13
+    },
+    {
+      "kind": "window",
+      "wall": 1,
+      "from_m": 3.8,
+      "to_m": 5.2
+    },
+    {
+      "kind": "window",
+      "wall": 5,
+      "from_m": 1.5,
+      "to_m": 3.5
+    },
+    {
+      "kind": "window",
+      "wall": 3,
+      "from_m": 1.5,
+      "to_m": 3.5
+    }
+  ]
+}
