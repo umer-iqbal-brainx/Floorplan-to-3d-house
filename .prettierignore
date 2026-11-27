@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+dist/
+coverage/
+docs/
+.code-reviews/
+ha/
+spikes/
+infra/ha-config/
+infra/docker-compose.ha.yml
