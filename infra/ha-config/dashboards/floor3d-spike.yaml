@@ -1,0 +1,57 @@
+# Spike A dashboard (YAML mode). Sidebar view with floor3d-card plus the toggles.
+# Entity to object pairing is arbitrary here: binary_sensor.door_kitchen just drives the
+# second door leaf (Door_LivingRoom_02), which sits in a wall along Z.
+title: Floor3D Spike
+views:
+  - title: Model
+    path: model
+    type: sidebar
+    cards:
+      - type: custom:floor3d-card
+        name: Test room
+        path: /local/floorplan3d/spike/
+        objfile: test-room.glb?v=spike3
+        backgroundColor: '#202428'
+        globalLightPower: 0.3
+        header: 'yes'
+        editModeNotifications: 'yes'
+        # Card frame = model shifted by minus half its bbox size: (-2, 0.1, -1.5) here; see the spike doc.
+        camera_position: {x: 0, y: 6.5, z: 2.5}
+        camera_target: {x: 0, y: 0, z: -3}
+        entities:
+          - entity: light.light_livingroom
+            type3d: light
+            object_id: Light_LivingRoom
+            light:
+              lumens: 800
+              distance: 8
+              decay: 2
+              vertical_alignment: bottom
+              shadow: 'no'
+          - entity: binary_sensor.door_main
+            type3d: door
+            object_id: Door_Main
+            door:
+              doortype: swing
+              side: left
+              direction: outer
+              degrees: 90
+          - entity: binary_sensor.door_kitchen
+            type3d: door
+            object_id: Door_LivingRoom_02
+            door:
+              doortype: swing
+              side: left
+              direction: inner
+              degrees: 90
+      - type: entities
+        view_layout:
+          position: sidebar
+        title: Toggles
+        entities:
+          - light.light_livingroom
+          - input_boolean.door_main
+          - binary_sensor.door_main
+          - light.light_kitchen
+          - input_boolean.door_kitchen
+          - binary_sensor.door_kitchen
