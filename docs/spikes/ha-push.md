@@ -100,4 +100,5 @@ Entity area = `entity.area_id`, else the device's `area_id`. Entities without a 
 
 ## Open items
 
-- Real entity bindings with M0-2's confirmed card keys (`docs/spikes/floor3d-card.md` on `claude/m0-ha-card-cd54b9`) and a GLB that has `Light_*` / `Door_*` nodes. The spike's generated box has none.
+- Entity bindings were not pushed from this spike: the generated test box has no `Light_*` / `Door_*` nodes. The card contract for them is verified in Spike A (`docs/spikes/floor3d-card.md`, commit `a61bf01` on `claude/m0-ha-card-cd54b9`): identity node transforms, one material per bound mesh, light `distance` in metres, door `side` / `direction` rules. The M3 generator fills `entities`; the add-or-replace logic here already carries them.
+- HA in Docker is bound to `127.0.0.1:8123` only (since 2026-11-27, about 12:40 UTC). The spike and CORS use `localhost`, so nothing changes here.

@@ -10,7 +10,7 @@ import {
 import { makeTestGlb } from "./glb.ts";
 import { PROJECT_ID_RE, type LovelaceConfig, projectFolder, renderCardTemplate, upsertFloor3dCard } from "./lovelace.ts";
 
-// Draft keys from Spike A (floor3d-card v.1.5.3, docs/spikes/floor3d-card.md on m0-ha-card's branch).
+// Keys verified in Spike A (floor3d-card v.1.5.3, docs/spikes/floor3d-card.md, commit a61bf01).
 // Entities are left empty: the generated test box has no light/door nodes to bind.
 const DEFAULT_TEMPLATE = `{
   "type": "custom:floor3d-card",
