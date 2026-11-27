@@ -1,15 +1,21 @@
 ---
-diff_hash: 168838ce4a52721848a74ab498223f3fd498860cc8df053cc4995ac7d019f4ea
-reviewed_at: 2026-11-27T12:05:43Z
+diff_hash: bbd7813f8c5cada310fa5ca28f039287f2f1bd084204c364b1451a3c26dccfe1
+reviewed_at: 2026-11-27T12:39:42Z
 ---
 
 ## Summary
 
-Initial commit: `.gitignore` plus two planning docs (`docs/plan.md` implementation plan, `docs/ai-extraction-prompt.md` Claude extraction prompt and JSON schema). No application code yet.
+M0 app scaffold: NestJS 12 API (`apps/api`: zod-validated env config, TypeORM + Postgres with an init migration for `project` and `floor`, an S3 SDK client for MinIO, and a Terminus health check at `/api/health` covering both), React 19 + Vite web app (`apps/web`: placeholder react-konva 2D and react-three-fiber 3D views of a sample plan, plus an API health badge), Dockerfiles, nginx proxy, `infra/docker-compose.yml` (postgres, minio, minio-init, api, web), CI workflow and README.
 
-Stack: no marker matched (no `package.json`, `Gemfile`, `composer.json`, `pubspec.yaml`, Xcode or Gradle project). Generic review applied: the docs were checked for internal contradictions, data-contract gaps and security gaps that would carry into the code built from them.
+Fresh review. The previous `brainx-review.md` belonged to commit 62c6860, which is already finalized in `.code-reviews/records/`, and the staged diff deletes it, so its findings were not carried over.
 
-Re-review (2026-11-27T12:05:43Z): there is no prior commit to diff against, so every finding was re-checked against the current staged files. Five of six are fixed. The Low finding on unverified Claude API parameter names stays open: the doc now lists them as an M4 check, but they still have not been verified (the API reference could not be loaded in this run either). `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
+Stack: monorepo with no root marker. Per app: `apps/api` is NestJS (`@nestjs/core`), reviewed with `nestjs.md`; `apps/web` is React (`react`), reviewed with `react.md`. Both are in one repo, so the frontend/backend contract was checked directly: the web app only calls `GET /api/health` and only reads the HTTP status, which matches the Terminus controller (200 up, 503 down).
+
+Local checks: `pnpm typecheck`, `pnpm lint` (eslint + prettier) and `pnpm test` all pass (plan-schema 25, api 9, web 1). The Dockerfile's `pnpm --filter @floorplan/api deploy --prod` step was trial-run outside Docker and succeeds, with `@floorplan/plan-schema` linked in. Docker images were not built.
+
+No secrets beyond clearly marked local-only defaults; ports bind to 127.0.0.1; migrations instead of `synchronize`; env validation never echoes values. Findings are mostly robustness gaps in placeholder code.
+
+`diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`. There were no unstaged changes (scope option b).
 
 ## Findings
 
@@ -17,39 +23,76 @@ Re-review (2026-11-27T12:05:43Z): there is no prior commit to diff against, so e
 
 ### High (0)
 
-### Medium (4)
-- **docs/ai-extraction-prompt.md:10** — The doc said the API resizes the image before sending it, "so returned pixel coordinates map straight back to the stored image". That is only true if the resized copy is the one stored. *(correctness)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: Line 10 now says MinIO keeps the original and Claude sees a resized copy. Post-processing step 1 (line 15) rescales by `original / resized`, and `metres_per_pixel` is converted to resized-pixel units. `docs/plan.md:142-143` (M4) matches.
-
-- **docs/ai-extraction-prompt.md:27** — AI output is image pixels (y down, top-left origin) while the model is Y-up, bottom-left origin, and post-processing did not mention flipping y, swing side or polygon winding. *(correctness)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: Post-processing steps 4 and 5 (lines 18-19) now state the y-flip formula, invert `swing_side`, reverse room/stair winding, note `hinge_side` is unaffected, and require a door-swing unit test in `packages/geometry`. `docs/plan.md:143` references it.
-
-- **docs/plan.md:16** — "One continuous wall per segment, never split or duplicated" contradicted junction splitting in the prompt and post-processing; openings would also point at pre-split wall ids. *(consistency)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: `docs/plan.md:16` now says walls are never split per room but are split at real T/L junctions. `docs/ai-extraction-prompt.md:17` re-attaches openings after the split and treats Claude's `wall_id` as a hint, and line 20 explains the distinction.
-
-- **.gitignore:1** — HA runtime state (`.storage/`, `secrets.yaml`, db, logs) under `infra/ha-config`, docker volume data and `coverage/` were not ignored. *(security)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: `.gitignore` now ignores `coverage/`, `infra/ha-config/.storage/`, `secrets.yaml`, `*.db*`, `*.log*`, `www/`, HACS, `.HA_VERSION`, `.cloud/` and `infra/data/`. Compose volumes must point at `infra/data/` for the last one to apply.
-
-### Low (2)
-- **docs/ai-extraction-prompt.md:9** — Possible hallucinated API references (flagged per org policy). `fallbacks: "default"`, the beta header `server-side-fallback-2026-07-01`, and `output_config.effort` / `output_config.format` have not been checked against the Claude API reference. If any name is wrong, M4 fails on its first call. *(maintainability)*
+### Medium (2)
+- **apps/web/src/samplePlan.ts:54** — `planBounds` returns `Infinity`/`-Infinity` for a plan with no walls (`Math.min(...[])`). `PlanCanvas2D` then computes a `NaN`/negative scale and `HouseCanvas3D` sets the group position to `NaN`. An empty plan is a normal state: `PlanDocSchema` allows `walls: []` and plan-schema's own empty-plan helper (`packages/plan-schema/src/index.ts:260`) returns exactly that, so the first new or cleared plan in M1 will break both views. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Line 217 now adds these to the M4 check list, which is the right mitigation, but the names are still unverified in the doc (the API reference could not be loaded in this re-review). Verify them now and link the doc pages, or set status: skipped with a reason pointing at the M4 check.
+  - ai_reasoning: Return a fallback box (for example 0..1 on both axes) or `null` when there are no walls, and guard zero-width or zero-height extents before dividing in `PlanCanvas2D`. Also, `planBounds` is plan geometry used by both canvases, so it belongs in `packages/geometry` (or a `utils/` module), not in the sample-data file. Add a test for the empty case next to the existing bounds test.
 
-- **docs/plan.md:136** — The push path built from `<project>` had no sanitisation rule, and unauthenticated `/local/` exposure was not listed as a known limit. *(security)*
-  - status: fixed
+- **apps/api/src/main.ts:8** — The API sets only the global prefix `api`; URI versioning is never enabled. The health route is fine unversioned, but every feature controller added in M1 will land at `/api/<controller>` rather than the required `/api/v1/<controller>`. Fixing it now is a single line; fixing it after the web app and HA integration call the routes means changing every client path. *(consistency)*
+  - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Line 136 uses `<project_id>`; line 137 validates it against `[a-z0-9_-]+` and rejects resolved paths outside `/config/www/floorplan3d/`; line 138 records the `/local/` exposure as a known limit.
+  - ai_reasoning: Call `app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' })` and mark `HealthController` with `@Controller({ path: 'health', version: VERSION_NEUTRAL })` so `/api/health` (used by the Dockerfile HEALTHCHECK, nginx and the web badge) keeps working. Mirror the same setup in `test/health.e2e.test.ts`, which re-creates the prefix by hand.
+
+### Low (4)
+- **apps/web/src/useApiHealth.ts:12** — `fetch('/api/health')` has no timeout or abort. If the API hangs, requests pile up every 10 seconds, the badge stays on its last value indefinitely, and a slow earlier response can overwrite a newer one. On unmount the `cancelled` flag stops state updates but the in-flight requests keep running. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Pass `signal: AbortSignal.timeout(5000)` (treat a timeout as `'error'`) and abort outstanding requests in the effect cleanup, or skip a tick while one is still in flight.
+
+- **apps/api/test/health.e2e.test.ts:18** — `Object.assign(process.env, {...})` writes `DATABASE_URL`, `MINIO_*` into the shared process env and never restores it. Today vitest isolates files, but if isolation is turned off or another test in the same worker relies on a missing env var, it will silently see these values. *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Use `vi.stubEnv(...)` in `beforeAll` and `vi.unstubAllEnvs()` in `afterAll`, or override the `APP_CONFIG` provider with `loadConfig({...})` like `storage.health.test.ts` does, which avoids touching `process.env` at all.
+
+- **apps/web/vite.config.ts:4** — `API_URL` (dev proxy target) is read from the environment but is not documented in the README or any `.env.example`. Someone who moved the API off port 3000 (which the README encourages for port clashes) gets a silent proxy failure and an "API: unreachable" badge. *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Add one line to the README's "Develop locally" section (next to the note about changed ports) or an `apps/web/.env.example` with `API_URL=http://localhost:3000`.
+
+- **apps/web/src/styles.css:1** — Colors are hardcoded hex values throughout `styles.css` (for example `#d9e2ec` repeated four times, `#1f2933` also used in `PlanCanvas2D.tsx`) instead of CSS variables defined once on `:root`. *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Define tokens such as `--color-border`, `--color-text`, `--color-surface` on `:root` and reference them. Canvas colors in `PlanCanvas2D`/`HouseCanvas3D` can stay as constants in a shared module since Konva and Three.js do not read CSS variables.
 
 ## Reviewed files
-- .gitignore
-- docs/ai-extraction-prompt.md
-- docs/plan.md
+- .code-reviews/brainx-review.md (deleted; previous review, already finalized)
+- .github/workflows/ci.yml
+- README.md
+- apps/api/.env.example
+- apps/api/Dockerfile
+- apps/api/package.json
+- apps/api/src/app.module.ts
+- apps/api/src/config.module.ts
+- apps/api/src/config.ts
+- apps/api/src/database/database.module.ts
+- apps/api/src/database/entities.ts
+- apps/api/src/database/migrations/1764240000000-init.ts
+- apps/api/src/health/health.controller.ts
+- apps/api/src/health/health.module.ts
+- apps/api/src/health/storage.health.ts
+- apps/api/src/main.ts
+- apps/api/src/storage/storage.constants.ts
+- apps/api/src/storage/storage.module.ts
+- apps/api/test/config.test.ts
+- apps/api/test/health.e2e.test.ts
+- apps/api/test/storage.health.test.ts
+- apps/api/tsconfig.build.json
+- apps/api/tsconfig.json
+- apps/web/Dockerfile
+- apps/web/index.html
+- apps/web/nginx.conf
+- apps/web/package.json
+- apps/web/src/App.tsx
+- apps/web/src/HouseCanvas3D.tsx
+- apps/web/src/PlanCanvas2D.tsx
+- apps/web/src/main.tsx
+- apps/web/src/samplePlan.test.ts
+- apps/web/src/samplePlan.ts
+- apps/web/src/styles.css
+- apps/web/src/useApiHealth.ts
+- apps/web/tsconfig.json
+- apps/web/vite.config.ts
+- infra/.env.example
+- infra/docker-compose.yml
+- pnpm-lock.yaml (skimmed for dependency changes only; `pnpm audit` is enforced in CI)

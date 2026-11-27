@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config.js';
+
+const valid = {
+  DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+  MINIO_ENDPOINT: 'localhost',
+  MINIO_ACCESS_KEY: 'floorplan',
+  MINIO_SECRET_KEY: 'secret-secret',
+  MINIO_BUCKET: 'floorplan',
+};
+
+describe('loadConfig', () => {
+  it('applies defaults', () => {
+    const config = loadConfig(valid);
+    expect(config.port).toBe(3000);
+    expect(config.minio).toMatchObject({ port: 9000, useSSL: false, bucket: 'floorplan' });
+  });
+
+  it('parses numbers and booleans from strings', () => {
+    const config = loadConfig({
+      ...valid,
+      PORT: '4000',
+      MINIO_PORT: '9100',
+      MINIO_USE_SSL: 'true',
+    });
+    expect(config.port).toBe(4000);
+    expect(config.minio.port).toBe(9100);
+    expect(config.minio.useSSL).toBe(true);
+  });
+
+  it('lists every problem and never echoes secret values', () => {
+    const run = () =>
+      loadConfig({
+        ...valid,
+        DATABASE_URL: 'mysql://x',
+        MINIO_SECRET_KEY: 'short',
+        MINIO_BUCKET: 'Bad_Bucket',
+      });
+    expect(run).toThrow(/DATABASE_URL/);
+    expect(run).toThrow(/MINIO_SECRET_KEY/);
+    expect(run).toThrow(/MINIO_BUCKET/);
+    expect(run).not.toThrow(/short/);
+  });
+});
