@@ -1,38 +1,75 @@
 ---
-diff_hash: df8b1e59fb03a7159b2971c3ab8732050963b33b11485c9ac2abcc63caaf9154
-reviewed_at: 2026-11-27T14:21:12Z
+diff_hash: b38e2f22ff5ceffbc61a74364ee4cf0da33f57bb4462d64a1a302de5eca3a92c
+reviewed_at: 2026-11-27T14:43:55Z
 ---
 
 ## Summary
 
-Adds `spikes/claude-extraction/src/preview3d.ts`, a throwaway script that reads `plandoc.pass2.json` (or `plandoc.json`) from one or more `out/<name>` folders and writes a self-contained Three.js page, `out/preview3d.html`. The page stacks the floors, cuts openings out of walls (sill/head infill, glass for windows, a 70 degree leaf for doors) and draws room floor polygons. Also adds a one-line README entry and `.claude/launch.json`, which serves `out/` on 127.0.0.1:8765 with `python3 -m http.server`. The previous review file is removed (staged deletion).
+M1 geometry. `@floorplan/geometry` gains the Plan JSON to Three.js builder (`buildHouse`): mitred wall footprints with opening spans (no CSG), slabs and ceilings from the traced floor outline, stair blocks that cut holes in the upper slab and lower ceiling, room floor surfaces, door leaves with floor3d-card binding data, window panes, device placeholders, a flat roof stand-in behind the `BuildRoofFn` contract, card-safe unique node naming, `findRoomPolygons` moved in from the editor, a two-floor fixture and golden/unit tests. `apps/web` gains `HouseViewer` (R3F canvas, floor/roof visibility, top-down and reset framing), `viewMode` helpers with tests, and a dev-only demo page. Adds `three` / `@types/three` to the geometry package.
 
-Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched (TypeScript/Node spike), so the generic criteria were applied. `tsc --noEmit`: clean. The script runs on `out/floor1..3` and writes the page. The coordinate mapping checks out: plan (x, y) to three (x, elevation, -y), wall `rotation.y = atan2(dy, dx)` and room shapes rotated -90 degrees about X all agree. `heightM`/`sillM` are present on the plandoc openings (from `toSharedPlan.ts` defaults), though not on the local `PlanOpening` type. Inline JSON escapes `<`, the server binds to loopback only, and `out/` is git-ignored, so the generated HTML is not committed.
+Stack: the repo root has no stack marker (pnpm monorepo). `apps/web` is React, so `resources/react.md` was applied to `apps/web/src/viewer/**`; the generic criteria were applied to `packages/geometry`. The previous `brainx-review.md` belonged to the already-committed preview3d spike (8eb3479 line), so this is a fresh review of the new diff.
+
+Verified locally: `pnpm typecheck` clean, `pnpm test` all green (geometry 54, web 5, schema 25, api 10), eslint and prettier clean on the changed paths. A probe of the fixture build confirmed the light placement issue below (`Light_LivingRoom_01` y 2.71 to 2.77, `Ceiling_0` y 2.63 to 2.65, `Slab_1` y 2.65 to 2.80). Coordinate mapping (plan (x, y) to world (x, h, -y)), wall/opening span maths, stair hole routing and the view-mode visibility rules checked out.
 
 ## Findings
 
 ### Critical (0)
 
-### High (0)
+### High (1)
+- **packages/geometry/src/house.ts:306** — Ceiling light placeholders are placed at `elev + floor.heightM - CEILING_THICKNESS_M - 0.01`, but the ceiling of any floor with a floor above is lowered to `above.elevationM - SLAB_THICKNESS_M` (line 203). On every non-top floor the light ends up above the ceiling, buried inside the upper floor's slab. In the fixture, `Light_LivingRoom_01` spans y 2.71 to 2.77 while `Ceiling_0` tops out at 2.65 and `Slab_1` fills 2.65 to 2.80, so the light is invisible from the room in the viewer and in the exported scene floor3d-card binds to. *(correctness)*
+  - status: fixed
+  - dev_reasoning: Lights now hang under the ceiling actually built (ceilBottom, which drops under the upper slab). New test asserts it; golden updated.
+  - ai_reasoning: Compute the ceiling underside once (same `ceilTop` logic as the ceiling, minus `CEILING_THICKNESS_M`) and hang the light just below it. Add a test asserting a light's max Y is below its floor's ceiling min Y on a lower floor.
 
 ### Medium (0)
 
-### Low (3)
-- **spikes/claude-extraction/src/preview3d.ts:68** — The door-leaf branch runs for every non-window, non-"opening" kind, but only `kind === "door"` draws anything. For `double_door`, `sliding_door` and `garage_door` the hinge/tip maths is computed and thrown away, and those openings render as empty holes without saying so. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Either limit the block to `door` (and comment that other door kinds are left as plain gaps on purpose), or draw something for them, e.g. two half leaves for `double_door`. floor1 has a `double_door` that currently shows as a bare gap.
-- **spikes/claude-extraction/src/preview3d.ts:52** — `wallById` is built but never used. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Dead code. Remove it.
-- **spikes/claude-extraction/src/preview3d.ts:86** — The floor toggle label is built with `innerHTML` plus `f.name` (the folder basename from argv). A folder name containing markup is injected into the page. The input is local and developer-supplied, so the risk is minimal, but `textContent` costs nothing and matches the `<` escaping already done for the JSON. *(security)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Create the checkbox with `document.createElement("input")` and append `document.createTextNode(" " + f.name)` instead of using `innerHTML`.
+### Low (4)
+- **packages/geometry/src/roofStub.ts:31** — `buildFlatRoof` calls `createMaterials()` to get one roof material, allocating a full set of ten materials per build, while the house's own `mats.roof` (created in `buildHouse`) is never used. The roof therefore gets a material outside the per-build set the materials comment promises. *(maintainability)*
+  - status: fixed
+  - dev_reasoning: Roof material moved out of the house set; the stub uses a single createRoofMaterial().
+  - ai_reasoning: Create a single roof material in the stub (or let `BuildRoofFn` receive the material), and drop the unused `roof` entry from `HouseMaterials` if the roof builder owns it.
+- **packages/geometry/src/polygon.ts:51** — `centroid` (polygon.ts) and `sideOf` (walls.ts:220) are exported but not used anywhere in the repo. *(maintainability)*
+  - status: fixed
+  - dev_reasoning: Removed centroid and sideOf.
+  - ai_reasoning: Remove them, or keep them only if m1-roof or the editor will import them shortly.
+- **packages/geometry/src/rooms.ts:209** — `rooms.ts` keeps private copies of `pointInPolygon`, signed `area` and `sub`/`cross`/`dot` that already exist in `polygon.ts` in the same package. The "dependency-free" note made sense in the editor, but now both files live in `packages/geometry` and two point-in-polygon implementations can drift. *(maintainability)*
+  - status: fixed
+  - dev_reasoning: rooms.ts now imports cross, dot, sub, signedArea and pointInPolygon from polygon.ts; private copies deleted. Its 12 tests still pass.
+  - ai_reasoning: Import the helpers from `./polygon.js` (also pure, only plan-schema types) and delete the local copies.
+- **apps/web/src/viewer/demo/Demo.tsx:12** — Layout uses static inline `style={{...}}` objects (lines 12, 13, 34). The React criteria allow inline styles only for dynamic values, and the viewer already has `viewer.css`. Dev-only harness, so impact is nil. *(consistency)*
+  - status: fixed
+  - dev_reasoning: Moved the layout into demo/demo.css classes; no inline styles left.
+  - ai_reasoning: Move the three layout rules into kebab-case classes in a small demo stylesheet or `viewer.css`.
 
 ## Reviewed files
-- .claude/launch.json
-- .code-reviews/brainx-review.md (staged deletion of the previous review, not reviewed)
-- spikes/claude-extraction/README.md
-- spikes/claude-extraction/src/preview3d.ts
+- apps/web/src/viewer/HouseViewer.tsx
+- apps/web/src/viewer/demo/Demo.tsx
+- apps/web/src/viewer/demo/index.html
+- apps/web/src/viewer/demo/main.tsx
+- apps/web/src/viewer/index.ts
+- apps/web/src/viewer/viewMode.test.ts
+- apps/web/src/viewer/viewMode.ts
+- apps/web/src/viewer/viewer.css
+- packages/geometry/package.json
+- packages/geometry/src/dispose.ts
+- packages/geometry/src/fixtures.ts
+- packages/geometry/src/house.ts
+- packages/geometry/src/index.ts
+- packages/geometry/src/materials.ts
+- packages/geometry/src/mesh.ts
+- packages/geometry/src/names.ts
+- packages/geometry/src/openings.ts
+- packages/geometry/src/outline.ts
+- packages/geometry/src/polygon.ts
+- packages/geometry/src/roofStub.ts
+- packages/geometry/src/rooms.ts
+- packages/geometry/src/stairs.ts
+- packages/geometry/src/walls.ts
+- packages/geometry/test/golden/two-floor.txt (skimmed, generated golden output)
+- packages/geometry/test/house.test.ts (skimmed)
+- packages/geometry/test/names.test.ts (skimmed)
+- packages/geometry/test/outline.test.ts (skimmed)
+- packages/geometry/test/rooms.test.ts (skimmed)
+- packages/geometry/test/summary.ts (skimmed)
+- packages/geometry/test/walls.test.ts (skimmed)
+- pnpm-lock.yaml (dependency change only: three 0.187.0, @types/three 0.187.0)

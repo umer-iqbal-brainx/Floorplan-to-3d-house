@@ -1,0 +1,16 @@
+.viewer-demo {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.viewer-demo-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+}
+
+.viewer-demo-stage {
+  flex: 1;
+}

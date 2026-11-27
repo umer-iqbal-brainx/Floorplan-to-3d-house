@@ -2,7 +2,7 @@
   "name": "@floorplan/geometry",
   "version": "0.0.0",
   "private": true,
-  "description": "Plan JSON to Three.js scene (walls, openings, stairs, roof, naming). Empty in M0.",
+  "description": "Plan JSON to Three.js scene (walls, openings, stairs, roof, naming).",
   "type": "module",
   "exports": {
     ".": {
@@ -20,6 +20,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@floorplan/plan-schema": "workspace:*"
+    "@floorplan/plan-schema": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
   }
 }

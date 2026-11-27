@@ -1,0 +1,30 @@
+.house-viewer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+}
+
+.house-viewer-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.house-viewer-toolbar button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border, #d9e2ec);
+  border-radius: 6px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #1f2933);
+  cursor: pointer;
+}
+
+.house-viewer-toolbar button[aria-pressed='true'] {
+  background: var(--color-text, #1f2933);
+  color: var(--color-surface, #fff);
+}

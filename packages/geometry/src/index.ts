@@ -1,2 +1,16 @@
-// Plan JSON -> Three.js scene builder. Scene building lands in M1 (see docs/plan.md section 4).
+// Plan JSON -> Three.js scene builder (docs/plan.md section 4). Shared by the viewer and GLB export.
 export { planBounds, type Bounds } from './bounds.js';
+export {
+  buildHouse,
+  type BuildHouseOptions,
+  SLAB_THICKNESS_M,
+  CEILING_THICKNESS_M,
+} from './house.js';
+export { type NodeRole } from './mesh.js';
+export { type DoorCardInfo, DOOR_LEAF_THICKNESS_M } from './openings.js';
+export { floorOutline } from './outline.js';
+export { findRoomPolygons, type FindRoomsOptions } from './rooms.js';
+export { buildFlatRoof, type BuildRoofFn, type RoofWarning } from './roofStub.js';
+export { labelToken, cardSafe } from './names.js';
+export { twoFloorFixture } from './fixtures.js';
+export { disposeObject } from './dispose.js';

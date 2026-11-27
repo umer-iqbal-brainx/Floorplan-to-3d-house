@@ -1,0 +1,257 @@
+import { ProjectSchema, type Project } from '@floorplan/plan-schema';
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { buildHouse, type BuildRoofFn, type DoorCardInfo, twoFloorFixture } from '../src/index.js';
+import { meshes, summarize } from './summary.js';
+
+const house = () => buildHouse(twoFloorFixture());
+const byName = (root: THREE.Object3D, name: string) => {
+  const o = root.getObjectByName(name);
+  if (!o) throw new Error(`missing ${name}`);
+  return o;
+};
+
+/** First mesh hit by a ray, filtered by name prefix. */
+function hits(root: THREE.Object3D, origin: THREE.Vector3, dir: THREE.Vector3, prefix: string) {
+  const rc = new THREE.Raycaster(origin, dir.clone().normalize());
+  return rc
+    .intersectObject(root, true)
+    .filter((h) => h.object.name.startsWith(prefix))
+    .map((h) => h.object.name);
+}
+
+describe('buildHouse on the two-floor fixture', () => {
+  it('fixture is a valid project', () => {
+    expect(ProjectSchema.safeParse(twoFloorFixture()).success).toBe(true);
+  });
+
+  it('matches the golden node tree with bounding boxes', async () => {
+    await expect(summarize(house())).toMatchFileSnapshot('golden/two-floor.txt');
+  });
+
+  it('has the section 4 hierarchy', () => {
+    const h = house();
+    expect(h.name).toBe('House');
+    expect(h.children.map((c) => c.name)).toEqual(['Floor_0', 'Floor_1', 'Roof']);
+    const f0 = byName(h, 'Floor_0');
+    expect(f0.children.map((c) => c.name)).toEqual([
+      'Structure_0',
+      'Room_LivingRoom',
+      'Room_Kitchen',
+      'Room_Hall',
+      'Stairs_0_1',
+    ]);
+    expect(byName(h, 'Structure_0').children.map((c) => c.name)).toContain('Slab_0');
+    expect(byName(h, 'Room_Kitchen').children.map((c) => c.name)).toEqual([
+      'Floor_Kitchen',
+      'Window_Kitchen_01',
+      'Door_Kitchen_01',
+    ]);
+    expect(byName(h, 'Roof').children.map((c) => c.name)).toEqual(['Roof_01']);
+    // The stair is stored on both floors but built once.
+    expect(meshes(h).filter((m) => m.userData.role === 'stairs')).toHaveLength(1);
+  });
+
+  it('names are unique, ASCII and card-safe', () => {
+    const names: string[] = [];
+    house().traverse((o) => names.push(o.name));
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) {
+      expect(n).toMatch(/^[A-Za-z0-9_]+$/);
+      expect(n).not.toMatch(/room|lvl\d{3}|_hole_|transparent_slab/);
+    }
+    expect(names).toContain('Room_BedRoom_02');
+  });
+
+  it('every node has an identity transform and every mesh one material', () => {
+    house().traverse((o) => {
+      expect(o.matrix.equals(new THREE.Matrix4())).toBe(true);
+      const m = o as THREE.Mesh;
+      if (m.isMesh) expect(Array.isArray(m.material)).toBe(false);
+    });
+  });
+
+  it('stays low poly', () => {
+    const tris = meshes(house()).reduce((n, m) => n + m.geometry.attributes.position!.count / 3, 0);
+    expect(tris).toBeLessThan(3000);
+  });
+
+  it('walls are open at doors and windows, closed below sills and above lintels', () => {
+    const h = house();
+    const z = new THREE.Vector3(0, 0, -1);
+    // Front door on the south wall, x 2.55..3.45.
+    expect(hits(h, new THREE.Vector3(3, 1, 2), z, 'Wall_Ext_01')).toEqual([]);
+    expect(hits(h, new THREE.Vector3(3, 2.5, 2), z, 'Wall_Ext')).toContain('Wall_Ext_01');
+    expect(hits(h, new THREE.Vector3(1, 1, 2), z, 'Wall_Ext')).toContain('Wall_Ext_01');
+    // Living room window on the west wall, plan y 3.4..4.6, sill 0.9, top 2.1.
+    const x = new THREE.Vector3(1, 0, 0);
+    expect(hits(h, new THREE.Vector3(-2, 1.5, -4), x, 'Wall_Ext_07')).toEqual([]);
+    expect(hits(h, new THREE.Vector3(-2, 0.5, -4), x, 'Wall_Ext_07')).toEqual(['Wall_Ext_07']);
+    expect(hits(h, new THREE.Vector3(-2, 2.5, -4), x, 'Wall_Ext_07')).toEqual(['Wall_Ext_07']);
+    expect(hits(h, new THREE.Vector3(-2, 1.5, -4), x, 'Window')).toEqual(['Window_LivingRoom_01']);
+  });
+
+  it('cuts the stairwell out of the upper slab and the lower ceiling only', () => {
+    const h = house();
+    const down = new THREE.Vector3(0, -1, 0);
+    const overStairs = new THREE.Vector3(7.7, 10, -7.35);
+    const elsewhere = new THREE.Vector3(3, 10, -4);
+    expect(hits(h, overStairs, down, 'Slab_1')).toEqual([]);
+    expect(hits(h, overStairs, down, 'Ceiling_0')).toEqual([]);
+    // Raycasts see front faces only, so a solid plate reports its top face once.
+    expect(hits(h, overStairs, down, 'Ceiling_1')).toHaveLength(1);
+    expect(hits(h, elsewhere, down, 'Slab_1')).toHaveLength(1);
+    expect(hits(h, elsewhere, down, 'Ceiling_0')).toHaveLength(1);
+  });
+
+  it('builds the stairs as treads rising from floor 0 to floor 1, starting at polygon[0]', () => {
+    const stairs = byName(house(), 'Stairs_0_1') as THREE.Mesh;
+    const box = new THREE.Box3().setFromObject(stairs);
+    expect(box.min.y).toBeCloseTo(0);
+    expect(box.max.y).toBeCloseTo(2.8);
+    const down = new THREE.Vector3(0, -1, 0);
+    const topAt = (x: number) =>
+      new THREE.Raycaster(new THREE.Vector3(x, 10, -7.35), down).intersectObject(stairs)[0]!.point
+        .y;
+    expect(topAt(6.25)).toBeCloseTo(2.8 / 14); // first tread, at polygon[0] (x 6.2)
+    expect(topAt(9.15)).toBeCloseTo(2.8); // last tread
+    expect(topAt(7.7)).toBeGreaterThan(topAt(7.0));
+  });
+
+  it('places openings in the room on the swing side (doors) or the room side (windows)', () => {
+    const h = house();
+    const parent = (n: string) => byName(h, n).parent!.name;
+    expect(parent('Door_LivingRoom_01')).toBe('Room_LivingRoom');
+    expect(byName(h, 'Door_Kitchen_01').userData.openingId).toBe('o-kitchen');
+    expect(byName(h, 'Door_BedRoom_02_01').userData.openingId).toBe('o-bed2');
+    expect(byName(h, 'Window_Hall_01').userData.openingId).toBe('o-w-hall');
+    // A double door gives two leaves for one opening.
+    expect(byName(h, 'Door_Hall_01').userData.openingId).toBe('o-hall');
+    expect(byName(h, 'Door_Hall_02').userData.openingId).toBe('o-hall');
+  });
+
+  it('hangs ceiling lights just under the ceiling, also below an upper floor', () => {
+    const h = house();
+    const light = new THREE.Box3().setFromObject(byName(h, 'Light_LivingRoom_01'));
+    const ceiling = new THREE.Box3().setFromObject(byName(h, 'Ceiling_0'));
+    expect(light.max.y).toBeLessThan(ceiling.min.y);
+    expect(ceiling.min.y - light.max.y).toBeLessThan(0.05);
+  });
+
+  it('passes the roof the outer wall face and keeps its warnings', () => {
+    const buildRoof = vi.fn<BuildRoofFn>(() => ({
+      roof: new THREE.Group(),
+      warnings: [{ code: 'skeleton-failed', message: 'fell back to flat' }],
+    }));
+    const h = buildHouse(twoFloorFixture(), { buildRoof });
+    const xs = buildRoof.mock.calls[0]![0].map((p) => p.x);
+    expect(Math.min(...xs)).toBeCloseTo(-0.15);
+    expect(Math.max(...xs)).toBeCloseTo(10.15);
+    expect(byName(h, 'Roof').userData.warnings).toHaveLength(1);
+  });
+
+  it('applies the floor offset', () => {
+    const p: Project = twoFloorFixture();
+    p.floors[1]!.offset = { x: 1, y: 2 };
+    const box = new THREE.Box3().setFromObject(byName(buildHouse(p), 'Floor_BedRoom'));
+    expect(box.min.x).toBeCloseTo(1);
+    expect(box.max.z).toBeCloseTo(-2);
+  });
+
+  it('calls the roof builder with the top outline and swaps in its ceiling', () => {
+    const roof = new THREE.Group();
+    roof.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
+    roof.children[0]!.name = 'Roof_01';
+    roof.children[0]!.position.set(5, 6, -4); // a transform the builder left on: must be baked
+    const ceiling = new THREE.Group();
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 1), new THREE.MeshStandardMaterial());
+    c.name = 'Ceiling_Roof_01';
+    ceiling.add(c);
+    const buildRoof = vi.fn<BuildRoofFn>(() => ({ roof, ceiling }));
+    const h = buildHouse(twoFloorFixture(), { buildRoof });
+    const [outline, settings, top] = buildRoof.mock.calls[0]!;
+    expect(top).toBeCloseTo(5.4);
+    expect(settings.type).toBe('gable');
+    expect(outline).toHaveLength(4);
+    const r = byName(h, 'Roof_01');
+    expect(r.position.equals(new THREE.Vector3())).toBe(true);
+    expect(new THREE.Box3().setFromObject(r).getCenter(new THREE.Vector3()).y).toBeCloseTo(6);
+    expect(byName(h, 'Structure_1').getObjectByName('Ceiling_1')).toBeUndefined();
+    expect(byName(h, 'Ceiling_Roof_01').parent!.name).toBe('Structure_1');
+  });
+
+  it('keeps an empty Roof slot when the roof is off, and can drop ceilings', () => {
+    const h = buildHouse(twoFloorFixture(), { roof: false, ceilings: false });
+    expect(byName(h, 'Roof').children).toHaveLength(0);
+    expect(h.getObjectByName('Ceiling_0')).toBeUndefined();
+  });
+
+  it('derives rooms from the wall graph when the plan has none', () => {
+    const p = twoFloorFixture();
+    p.floors[0]!.plan.rooms = [];
+    p.floors[0]!.plan.devices = [];
+    const f0 = byName(buildHouse(p), 'Floor_0');
+    expect(f0.children.filter((c) => c.userData.role === 'room')).toHaveLength(3);
+  });
+
+  it('builds an empty project into an empty house with a roof slot', () => {
+    const h = buildHouse({ ...twoFloorFixture(), floors: [] });
+    expect(h.children.map((c) => c.name)).toEqual(['Roof']);
+  });
+});
+
+describe('door leaves and floor3d-card pivots', () => {
+  /** Mimics the card: pivot from the bbox + side, rotate the free end by +-90 deg about +Y. */
+  function cardSwing(mesh: THREE.Mesh) {
+    const card = mesh.userData.card as DoorCardInfo;
+    const box = new THREE.Box3().setFromObject(mesh);
+    const mid = box.getCenter(new THREE.Vector3());
+    const along = card.axis === 'x' ? 'x' : 'z';
+    const pivot = mid.clone().setY(box.min.y);
+    pivot[along] = card.side === 'left' ? box.min[along] : box.max[along];
+    const free = mid.clone().setY(box.min.y);
+    free[along] = card.side === 'left' ? box.max[along] : box.min[along];
+    const angle = ((card.direction === 'outer' ? 1 : -1) * card.degrees * Math.PI) / 180;
+    const open = free
+      .clone()
+      .sub(pivot)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), angle)
+      .add(pivot);
+    return { card, pivot, open };
+  }
+
+  const doors = () => meshes(house()).filter((m) => m.userData.role === 'door');
+
+  it('pivot the card computes is the hinge we built', () => {
+    for (const d of doors()) {
+      const { card, pivot } = cardSwing(d);
+      expect(pivot.distanceTo(new THREE.Vector3(...card.hinge))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('every door opens into the room it belongs to', () => {
+    for (const d of doors()) {
+      const { open } = cardSwing(d);
+      const floor = d.parent!.children.find((c) => c.userData.role === 'roomFloor') as THREE.Mesh;
+      const box = new THREE.Box3().setFromObject(floor);
+      expect(box.containsPoint(open.clone().setY(box.min.y)), d.name).toBe(true);
+    }
+  });
+
+  it('front door: hinge at the start of the opening, left side, outer', () => {
+    const d = byName(house(), 'Door_LivingRoom_01') as THREE.Mesh;
+    const card = d.userData.card as DoorCardInfo;
+    expect(card).toMatchObject({ doortype: 'swing', side: 'left', direction: 'outer', axis: 'x' });
+    expect(card.hinge[0]).toBeCloseTo(2.555);
+    expect(card.hinge[1]).toBeCloseTo(0);
+    expect(card.hinge[2]).toBeCloseTo(0);
+    const box = new THREE.Box3().setFromObject(d);
+    expect(box.max.z - box.min.z).toBeCloseTo(0.04);
+  });
+
+  it('upper floor door hinge sits at floor 1 elevation', () => {
+    const card = byName(house(), 'Door_BedRoom_01').userData.card as DoorCardInfo;
+    expect(card.hinge[1]).toBeCloseTo(2.8);
+    expect(card.axis).toBe('z');
+  });
+});
