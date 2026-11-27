@@ -131,7 +131,7 @@ Measured with the test model:
 
 ## What was verified (2026-11-27)
 
-1. HA 2026.11.3 boots with this config, with no config errors, when `FP3D_PUSH_COMPONENT_DIR` points at the m0-ha-push checkout. The companion integration `floorplan3d_push` loads from the mount.
+1. HA 2026.11.3 boots with this config, with no config errors. The companion integration `floorplan3d_push` loads from the default mount (`ha/floorplan3d_push/` on `main`). At the time of the check it was mounted from the m0-ha-push checkout through `FP3D_PUSH_COMPONENT_DIR`, before that branch was merged.
 2. CORS: preflight to `/api/` allows `http://localhost:5173`, `http://localhost:5180` and `http://localhost:8080` (`!env_var HA_WEB_ORIGIN`), and refuses other origins.
 3. `/local/floor3d-card/floor3d-card.js` and `/local/floorplan3d/spike/test-room.glb?v=...` return 200.
 4. The card loads the GLB and renders it (`img/floor3d-off-closed.png`).
@@ -157,4 +157,4 @@ docker compose -p fp3d-ha -f infra/docker-compose.ha.yml up -d
 
 Then open http://localhost:8123, onboard or log in, and open the "Floor3D Spike" dashboard. Toggle the switches in the Toggles card.
 
-`configuration.yaml` enables the companion integration (`floorplan3d_push:`), which lives in `ha/` on the m0-ha-push branch. Until that is merged, set `FP3D_PUSH_COMPONENT_DIR` to the integration folder in that checkout before `up`. Without it, HA still boots and the spike works, but it logs "Integration 'floorplan3d_push' not found", and Docker creates the missing mount source as an empty `ha/...` folder (not tracked by git).
+`configuration.yaml` enables the companion integration (`floorplan3d_push:`), which lives in `ha/floorplan3d_push/` on `main`. The default mount loads it with no extra setup. `FP3D_PUSH_COMPONENT_DIR` is an optional override for testing another checkout.

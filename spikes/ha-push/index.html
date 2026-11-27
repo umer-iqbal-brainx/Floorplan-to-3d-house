@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spike B: HA push</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { max-width: 960px; margin: 0 auto; padding: 16px; }
+      fieldset { margin: 0 0 16px; border: 1px solid #8884; border-radius: 6px; }
+      label { display: block; margin: 6px 0; }
+      input[type=text], input[type=password], select, textarea { width: 100%; box-sizing: border-box; font: inherit; }
+      textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+      button { margin: 4px 4px 4px 0; }
+      #log { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; background: #8881; padding: 8px; max-height: 320px; overflow: auto; }
+      #entities { font-size: 13px; max-height: 260px; overflow: auto; }
+      .muted { opacity: .7; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <h1>Spike B: push a GLB and floor3d-card to Home Assistant</h1>
+    <p class="muted">Internal spike. Tokens stay in this tab (memory, or sessionStorage for the login flow) and are never logged.</p>
+
+    <fieldset>
+      <legend>1. Connect</legend>
+      <label>HA URL <input id="hassUrl" type="text" value="http://localhost:8123" /></label>
+      <label>Long-lived access token <input id="token" type="password" autocomplete="off" placeholder="paste from HA profile > Security" /></label>
+      <button id="connectToken">Connect with token</button>
+      <button id="connectLogin">Log in with HA (auth flow)</button>
+      <button id="disconnect" disabled>Disconnect</button>
+      <div class="muted">Login flow client_id: <code id="clientId"></code></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>2. Areas and entities</legend>
+      <button id="loadEntities" disabled>Load areas + entities</button>
+      <div id="entities"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>3. Model</legend>
+      <label>project_id <input id="projectId" type="text" value="demo_house" /></label>
+      <label>GLB file <input id="glbFile" type="file" accept=".glb,model/gltf-binary" /></label>
+      <label><input id="useTestGlb" type="checkbox" checked /> No file: use generated test box (colour changes each push)</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>4. Dashboard and card</legend>
+      <button id="loadDashboards" disabled>Load dashboards</button>
+      <button id="createDashboard" disabled>Create "floorplan-3d" dashboard</button>
+      <label>Dashboard <select id="dashboard"></select></label>
+      <label>Card template (JSON; ${PATH} ${OBJFILE} ${NAME} ${URL} are filled in)
+        <textarea id="cardTemplate" rows="12"></textarea></label>
+      <label><input id="keepEntities" type="checkbox" checked /> Keep entity links from the existing card on re-push</label>
+      <button id="push" disabled>Push (upload GLB + add/replace card)</button>
+    </fieldset>
+
+    <h2>Log</h2>
+    <div id="log"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

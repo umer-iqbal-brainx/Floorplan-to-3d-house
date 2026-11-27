@@ -13,9 +13,8 @@ services:
     volumes:
       # rw: HA writes /config/www/floorplan3d/<project_id>/home.glb (companion integration)
       - ./ha-config:/config
-      # Companion integration from ha/ (m0-ha-push). Until that branch is merged, set
-      # FP3D_PUSH_COMPONENT_DIR to its folder in the m0-ha-push checkout; otherwise HA logs
-      # "Integration 'floorplan3d_push' not found" and Docker creates an empty source folder.
+      # Companion integration, mounted from ha/floorplan3d_push in this repo by default.
+      # FP3D_PUSH_COMPONENT_DIR is an optional override (e.g. to test another checkout).
       - ${FP3D_PUSH_COMPONENT_DIR:-../ha/floorplan3d_push/custom_components/floorplan3d_push}:/config/custom_components/floorplan3d_push:ro
     ports:
       # Loopback only: a fresh instance is open for onboarding and /local is unauthenticated.

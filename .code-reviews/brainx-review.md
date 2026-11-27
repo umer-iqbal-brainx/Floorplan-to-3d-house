@@ -1,15 +1,17 @@
 ---
-diff_hash: 8db754383ca187f90d13ca4f65968986595fb049a18c9f8259543bc80530f158
-reviewed_at: 2026-11-27T12:36:38Z
+diff_hash: a96608ab51effab6db9a4cf40850731908d8b28de5c9b5485564587e19c6663c
+reviewed_at: 2026-11-27T14:25:11Z
 ---
 
 ## Summary
 
-Spike A (M0-2): Home Assistant test instance (`infra/docker-compose.ha.yml`, `infra/ha-config/*`), a pinned, checksum-verified manual install script for floor3d-card v.1.5.3, a Node generator for the test GLB (`spikes/floor3d-card/make-test-room.mjs`), the generated GLB, screenshots, and the contract doc `docs/spikes/floor3d-card.md` that M3 and `packages/geometry` will build on. `.gitignore` widens the HA runtime-state ignores.
+Merge of M0-3 (`claude/m0-ha-push-2a3100`, head `6ccfb56`) into `main`. It adds the Home Assistant companion integration `ha/floorplan3d_push/` (admin-only GLB upload endpoint, info endpoint, config flow, pytest tests), the Vite + TypeScript spike page `spikes/ha-push/`, the Spike B write-up `docs/spikes/ha-push.md`, and the branch's ledger entries and review records. The merge is clean: the staged tree matches `6ccfb56` for every non-review file the branch touched.
 
-Fresh review: the previous `brainx-review.md` belonged to the already-committed and ledgered 19bc762, so this staged diff was reviewed in full. Scope: all changes (option b, everything staged with `git add -A`). `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
+Fresh review. The previous `brainx-review.md` belonged to commit `840a01b`, which is already finalized in the ledger. Scope: all changes (option b, everything staged with `git add -A`). `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
 
-Stack: no marker matched (no root `package.json`; `spikes/floor3d-card/package.json` only depends on `three`). Generic review applied. The door-rule maths in the doc (hinge side, outer/inner sign, generator rule) was checked against the generator's geometry and the measured table, and is consistent. The install script's pinning and sha256 check are sound.
+Stack: no marker matched at the repo root (root `package.json` has no React, NestJS or Express; the integration is Python, the spike is plain Vite + TS). Generic review applied, plus Home Assistant integration conventions.
+
+Re-read the integration and spike code in full. Path validation (regex, resolved direct-child checks, symlink escape), admin gating, `cors_allowed = False`, the shared request byte budget, executor-side path checks and the atomic write all hold up, and nothing new turned up in them. Integration checks after the merge: `infra/docker-compose.ha.yml` mounts `ha/floorplan3d_push/custom_components/floorplan3d_push`, which now exists, so `floorplan3d_push:` in `configuration.yaml` resolves without the override. CORS already lists `http://localhost:5180`. Root ESLint and Prettier ignore `ha/` and `spikes/`, and `pnpm-workspace.yaml` only covers `apps/*` and `packages/*`, so CI (`typecheck`, `lint`, `test`, `audit`) is unaffected. Tests were not re-run here (no `.venv` or `node_modules` in this checkout). The files are byte-identical to the branch commit, where the earlier review recorded 55 pytest and 8 node tests passing. The only findings are pre-merge notes that the merge has made stale.
 
 ## Findings
 
@@ -17,52 +19,48 @@ Stack: no marker matched (no root `package.json`; `spikes/floor3d-card/package.j
 
 ### High (0)
 
-### Medium (3)
-- **docs/spikes/floor3d-card.md:124** — The camera-frame offset formula and its worked example disagree. The doc says the card shifts by `(-maxX/2, -minY, -maxZ/2)`, then gives `(-2, 0.1, -1.5)` for this model. The model spans z -3 to 0, so `-maxZ/2` is 0, not -1.5 (-1.5 would come from the bbox depth, `-(maxZ - minZ)/2`, or the centre). The same formula is repeated in `infra/ha-config/dashboards/floor3d-spike.yaml:16`. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: This section is labelled the contract for M3, and M3 is told to emit `camera_position` / `camera_target` in the card frame. If the generator implements the formula as written, cameras will be off by half the house depth on every export. Check `_initobjects` / the centring code in floor3d-card v.1.5.3, then correct either the formula or the example (and the dashboard comment) so they agree.
+### Medium (0)
 
-- **infra/docker-compose.ha.yml:18** — The default mount source `../ha/floorplan3d_push/custom_components/floorplan3d_push` does not exist on this branch, while `configuration.yaml:30` enables `floorplan3d_push:`. Following the Reproduce steps as written gives an "Integration 'floorplan3d_push' not found" config error, contradicting "boots ... with no config errors" in the doc, and Docker creates the missing host path as an empty (root-owned on Linux) directory inside the repo. *(correctness)*
+### Low (2)
+- **infra/docker-compose.ha.yml:16** — The comment says "Until that branch is merged, set FP3D_PUSH_COMPONENT_DIR to its folder in the m0-ha-push checkout". This merge brings `ha/` into `main`, so the instruction is now stale and points readers at a branch checkout they no longer need. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: The doc mentions `FP3D_PUSH_COMPONENT_DIR` only as a footnote. Either make the integration opt-in on this branch (e.g. move `floorplan3d_push:` to a separate include enabled with the override), or state in Reproduce that `FP3D_PUSH_COMPONENT_DIR` must be set (or `ha/` merged first) and that the config error is expected otherwise.
-
-- **infra/docker-compose.ha.yml:20** — Port `8123:8123` binds on all host interfaces. A fresh instance sits in the onboarding flow, so anyone on the same network can create the owner account first, and `/local/` files are served without auth. *(security)*
+  - ai_reasoning: Reword to say the default mounts `ha/floorplan3d_push/...` from this repo and that `FP3D_PUSH_COMPONENT_DIR` is an optional override. Keep the variable; it does no harm.
+- **docs/spikes/floor3d-card.md:160** — The Spike A doc still says the integration "lives in `ha/` on the m0-ha-push branch. Until that is merged, set `FP3D_PUSH_COMPONENT_DIR`...", and line 134 ties "no config errors" to that override. After this merge both are out of date. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: This is a dev/test instance on office or home LANs. Bind to loopback (`"127.0.0.1:8123:8123"`) by default; anyone who needs LAN access can override it. Fits the ISO 27001 least-exposure principle at no cost to the spike.
-
-### Low (3)
-- **spikes/floor3d-card/make-test-room.mjs:32** — `--out` given as the last argument (no path after it) passes `undefined` to `resolve()` and crashes with a TypeError instead of a usage message. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Spike-only script, so low impact. Check `args[outArg + 1]` exists and print the Usage line otherwise.
-
-- **spikes/floor3d-card/make-test-room.mjs:2** — Header comment says the model has "a door leaf (Door_Main)", but the script also builds `Door_LivingRoom_02` in the east wall. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Update the comment to mention both door leaves, since this file is referenced as the reference generator for `packages/geometry`.
-
-- **infra/ha-config/dashboards/floor3d-spike.yaml:1** — Comment says "Panel view" but the view is `type: sidebar` (line 6). Also `binary_sensor.door_kitchen` drives `Door_LivingRoom_02`, which reads as a mismatch to anyone copying the binding pattern. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Fix the comment to "Sidebar view"; optionally rename the second door entity/backing boolean or add a one-line note that the name pairing is arbitrary in the spike.
+  - ai_reasoning: Update both lines to say the integration is in `ha/floorplan3d_push/` on `main` and the default mount works with no extra setup. This is the contract doc M3 builds on, so it should describe the state of `main`.
 
 ## Reviewed files
-- .gitignore
-- docs/spikes/floor3d-card.md
-- infra/docker-compose.ha.yml
-- infra/ha-config/configuration.yaml
-- infra/ha-config/dashboards/floor3d-spike.yaml
-- infra/ha-config/input_boolean.yaml
-- infra/ha-config/install-floor3d-card.sh
-- infra/ha-config/template.yaml
-- spikes/floor3d-card/.gitignore
-- spikes/floor3d-card/make-test-room.mjs
-- spikes/floor3d-card/package.json
-- spikes/floor3d-card/package-lock.json (dependency check only: three 0.187.0 from registry.npmjs.org with integrity hash)
-- docs/spikes/img/floor3d-node-pivot-broken.png (skipped, binary)
-- docs/spikes/img/floor3d-off-closed.png (skipped, binary)
-- docs/spikes/img/floor3d-on-open.png (skipped, binary)
-- spikes/floor3d-card/test-room.glb (skipped, binary, generated)
+- docs/spikes/ha-push.md
+- ha/floorplan3d_push/.gitignore
+- ha/floorplan3d_push/README.md
+- ha/floorplan3d_push/custom_components/__init__.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/__init__.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/config_flow.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/const.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/manifest.json
+- ha/floorplan3d_push/custom_components/floorplan3d_push/storage.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/strings.json
+- ha/floorplan3d_push/custom_components/floorplan3d_push/translations/en.json
+- ha/floorplan3d_push/custom_components/floorplan3d_push/views.py
+- ha/floorplan3d_push/hacs.json
+- ha/floorplan3d_push/pytest.ini
+- ha/floorplan3d_push/requirements_test.txt
+- ha/floorplan3d_push/tests/__init__.py (empty)
+- ha/floorplan3d_push/tests/conftest.py (not re-read: byte-identical to the branch commit reviewed earlier)
+- ha/floorplan3d_push/tests/test_config_flow.py (not re-read: byte-identical to the branch commit reviewed earlier)
+- ha/floorplan3d_push/tests/test_storage.py (not re-read: byte-identical to the branch commit reviewed earlier)
+- ha/floorplan3d_push/tests/test_views.py (not re-read: byte-identical to the branch commit reviewed earlier)
+- spikes/ha-push/.gitignore
+- spikes/ha-push/index.html (not re-read: byte-identical to the branch commit reviewed earlier)
+- spikes/ha-push/package.json
+- spikes/ha-push/src/glb.ts
+- spikes/ha-push/src/lovelace.test.ts (not re-read: byte-identical to the branch commit reviewed earlier)
+- spikes/ha-push/src/lovelace.ts
+- spikes/ha-push/src/main.ts
+- spikes/ha-push/tsconfig.json
+- spikes/ha-push/vite.config.ts
+- spikes/ha-push/package-lock.json (skipped: lockfile, no dependency changes since branch review)
+- .code-reviews/ledger.jsonl, .code-reviews/records/*.md (skipped: pipeline-owned files from the merged branch)
+- Context read, not in diff: infra/docker-compose.ha.yml, infra/ha-config/configuration.yaml, docs/spikes/floor3d-card.md, eslint.config.js, .prettierignore, pnpm-workspace.yaml, .github/workflows/ci.yml
