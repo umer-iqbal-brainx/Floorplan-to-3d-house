@@ -1,13 +1,15 @@
 ---
-diff_hash: df8b1e59fb03a7159b2971c3ab8732050963b33b11485c9ac2abcc63caaf9154
-reviewed_at: 2026-11-27T14:21:12Z
+diff_hash: 012824a09274187ce1b23c3e33ad4b3930201426aee89e9320c5fae296c9af55
+reviewed_at: 2026-11-27T14:55:00Z
 ---
 
 ## Summary
 
-Adds `spikes/claude-extraction/src/preview3d.ts`, a throwaway script that reads `plandoc.pass2.json` (or `plandoc.json`) from one or more `out/<name>` folders and writes a self-contained Three.js page, `out/preview3d.html`. The page stacks the floors, cuts openings out of walls (sill/head infill, glass for windows, a 70 degree leaf for doors) and draws room floor polygons. Also adds a one-line README entry and `.claude/launch.json`, which serves `out/` on 127.0.0.1:8765 with `python3 -m http.server`. The previous review file is removed (staged deletion).
+Adds roof generation (M1-D) to `packages/geometry/src/roof/`: outline cleanup with an input-edge map (`outline.ts`), per-edge mitred/bevelled offset for overhangs and parapets, a self-written weighted straight skeleton by wavefront simulation with result validation (`skeleton.ts`), meshing via `THREE.ShapeUtils` with gable walls clipped at the wall top (`mesh.ts`), and `buildRoof` (`index.ts`), which never throws and degrades gable -> hip -> flat with typed warnings. Adds `three` / `@types/three` 0.187.0 (same version as `apps/web`, so one Three instance), 56 tests including 300 seeded random houses, and `docs/roof.md` with the library evaluation (CGAL-based packages rejected for GPL risk).
 
-Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched (TypeScript/Node spike), so the generic criteria were applied. `tsc --noEmit`: clean. The script runs on `out/floor1..3` and writes the page. The coordinate mapping checks out: plan (x, y) to three (x, elevation, -y), wall `rotation.y = atan2(dy, dx)` and room shapes rotated -90 degrees about X all agree. `heightM`/`sillM` are present on the plandoc openings (from `toSharedPlan.ts` defaults), though not on the local `PlanOpening` type. Inline JSON escapes `<`, the server binds to loopback only, and `out/` is git-ignored, so the generated HTML is not committed.
+Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched (TypeScript library package), so the generic criteria were applied. `tsc --noEmit` is clean and `vitest run` passes (56/56). Checked by hand: clockwise-to-CCW edge remapping in `cleanOutline`, inward/outward sign in `offsetOutline` (parapet inset goes inward), the plan-to-world mapping (x, h, -y), and that the sloped ceiling uses the wall outline with the same weights as the built roof (hip weights after a gable fallback). No Critical, High or Medium issues found; the five findings are all Low.
+
+The previous `brainx-review.md` belonged to the already-committed spike preview (4978aba) and was replaced by this fresh review.
 
 ## Findings
 
@@ -17,22 +19,35 @@ Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched 
 
 ### Medium (0)
 
-### Low (3)
-- **spikes/claude-extraction/src/preview3d.ts:68** — The door-leaf branch runs for every non-window, non-"opening" kind, but only `kind === "door"` draws anything. For `double_door`, `sliding_door` and `garage_door` the hinge/tip maths is computed and thrown away, and those openings render as empty holes without saying so. *(correctness)*
+### Low (5)
+- **packages/geometry/src/roof/index.ts:229** — Explicit `gableEdges` that are out of range (e.g. `[0, 99]` on an 8-point outline) are dropped without any warning. `want` only filters non-integers and negatives, so `want.size === requested.length` and the "invalid" warning is skipped. The reverse also happens: a duplicated valid index (`[1, 1]`) makes `want.size` smaller and shows the "some gable edge numbers were invalid" warning when none were. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Either limit the block to `door` (and comment that other door kinds are left as plain gaps on purpose), or draw something for them, e.g. two half leaves for `double_door`. floor1 has a `double_door` that currently shows as a bare gap.
-- **spikes/claude-extraction/src/preview3d.ts:52** — `wallById` is built but never used. *(maintainability)*
+  - ai_reasoning: Filter with `i < outline.length` (pass the input length in, or check against the highest index in `clean.sourceEdges`) and compare against `new Set(requested).size` instead of `requested.length`.
+- **packages/geometry/src/roof/index.ts:85** — A pitch of 89 degrees or more is reported with code `pitch-too-low`. The message text is right, but a UI that switches on the code will tell the user the pitch is too low when it is too high. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Dead code. Remove it.
-- **spikes/claude-extraction/src/preview3d.ts:86** — The floor toggle label is built with `innerHTML` plus `f.name` (the folder basename from argv). A folder name containing markup is injected into the page. The input is local and developer-supplied, so the risk is minimal, but `textContent` costs nothing and matches the `<` escaping already done for the JSON. *(security)*
+  - ai_reasoning: Rename the code to something neutral such as `pitch-out-of-range` (update `RoofWarningCode`, the doc table and tests), or add a separate `pitch-too-high` code.
+- **packages/geometry/src/roof/index.ts:107** — When a gable build fails and is retried as hip, `trySloped` runs the overhang offset again. If the offset failed the first time, the same `overhang-ignored` warning is pushed twice, so the UI shows a duplicate. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Create the checkbox with `document.createElement("input")` and append `document.createTextNode(" " + f.name)` instead of using `innerHTML`.
+  - ai_reasoning: De-duplicate warnings by code and message before returning, or skip the push in `trySloped` when an identical warning is already present.
+- **packages/geometry/src/roof/index.ts:51** — The last-resort `catch` calls `roof.clear()`, which detaches meshes already added (e.g. `Roof_Surface` and `Roof_Gables` when the ceiling step throws a non-SkeletonError) without disposing their geometries and materials. It is only an error path, but in a long-running viewer that rebuilds the roof on each edit the GPU buffers leak. *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Traverse the group and call `geometry.dispose()` and `material.dispose()` on each mesh before `clear()`.
+- **packages/geometry/src/index.ts:2** — `buildRoof` and the roof types are not exported from the package entry point, and `package.json` `exports` only exposes `dist/index.js`, so `apps/web` cannot import the roof yet. `docs/roof.md` shows an internal `./roof/index.js` import, which suggests this is deliberate until the scene builder lands, but nothing says so. *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Either add `export * from './roof/index.js';` to `src/index.ts`, or note in `docs/roof.md` that the module is internal until the M1 scene builder wires it in.
 
 ## Reviewed files
-- .claude/launch.json
-- .code-reviews/brainx-review.md (staged deletion of the previous review, not reviewed)
-- spikes/claude-extraction/README.md
-- spikes/claude-extraction/src/preview3d.ts
+- docs/roof.md
+- packages/geometry/package.json
+- packages/geometry/src/roof/index.ts
+- packages/geometry/src/roof/mesh.ts
+- packages/geometry/src/roof/outline.ts
+- packages/geometry/src/roof/skeleton.ts
+- packages/geometry/src/roof/types.ts
+- packages/geometry/test/roof.test.ts (skimmed: structure, seeded randomness, coverage)
+- pnpm-lock.yaml (dependency changes only: three 0.187.0, @types/three 0.187.0)

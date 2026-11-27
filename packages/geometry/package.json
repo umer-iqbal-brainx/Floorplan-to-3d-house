@@ -20,6 +20,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@floorplan/plan-schema": "workspace:*"
+    "@floorplan/plan-schema": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
   }
 }
