@@ -8,6 +8,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaContentBlockParam, BetaMessage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import sharp from "sharp";
+import { Agent, fetch as undiciFetch } from "undici";
 import { config as loadEnv } from "dotenv";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -34,7 +35,9 @@ export interface CallRecord {
   stop_reason: string | null;
   stop_details: unknown;
   fallback_ran: boolean;
-  usage: BetaMessage["usage"];
+  /** null when the call went through claude-bridge (it reports no token usage). */
+  usage: BetaMessage["usage"] | null;
+  backend: "api" | "bridge";
   cost_usd: number | null;
   latency_ms: number;
   extraction: RawExtraction | null;
@@ -112,9 +115,53 @@ async function callClaude(
   if (fallback_ran) console.error(`pass ${pass}: served by fallback model ${msg.model}`);
   return {
     pass, model: msg.model, stop_reason: msg.stop_reason, stop_details: msg.stop_details ?? null,
-    fallback_ran, usage: msg.usage, cost_usd: costUsd(msg.model, msg.usage), latency_ms,
+    backend: "api", fallback_ran, usage: msg.usage, cost_usd: costUsd(msg.model, msg.usage), latency_ms,
     extraction, raw_text: extraction ? null : text, parse_error,
   };
+}
+
+/**
+ * Local claude-bridge (user's signed-in Claude Code, counts against the user's Claude plan).
+ * Selected with CLAUDE_BACKEND=bridge and CLAUDE_BRIDGE_URL in .env. Differences from the API
+ * path: model alias "opus" (exact model id not reported), no stop_reason (stop_reason is null)
+ * and no token usage, so cost cannot be computed. No fallbackModel: the bridge does not say
+ * which model answered, so a busy-fallback to Sonnet would be scored as Opus. Fail visibly instead.
+ */
+const BRIDGE_TIMEOUT_MS = 1_800_000;
+// The bridge replies only when the run ends; Node's default fetch gives up on headers after 300 s.
+const bridgeAgent = new Agent({ headersTimeout: BRIDGE_TIMEOUT_MS + 60_000, bodyTimeout: BRIDGE_TIMEOUT_MS + 60_000 });
+
+async function callBridge(
+  pass: 1 | 2, system: string, schema: Record<string, unknown>, content: BetaContentBlockParam[],
+): Promise<CallRecord> {
+  const base = process.env.CLAUDE_BRIDGE_URL;
+  if (!base) throw new Error("CLAUDE_BACKEND=bridge needs CLAUDE_BRIDGE_URL in .env");
+  const images = content.flatMap((b) =>
+    b.type === "image" && b.source.type === "base64" ? [{ mediaType: b.source.media_type, data: b.source.data }] : []);
+  const prompt = content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n\n");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.CLAUDE_BRIDGE_SECRET) headers["x-bridge-secret"] = process.env.CLAUDE_BRIDGE_SECRET;
+  const t0 = Date.now();
+  const base_record = {
+    pass, model: "opus (bridge alias)", stop_reason: null, stop_details: null, fallback_ran: false,
+    usage: null, backend: "bridge" as const, cost_usd: null,
+  };
+  let res;
+  try {
+    res = await undiciFetch(new URL("/api/chat", base), {
+      method: "POST", headers, dispatcher: bridgeAgent,
+      body: JSON.stringify({ prompt, system, images, schema, model: "opus", effort: "high", timeoutMs: BRIDGE_TIMEOUT_MS }),
+    });
+  } catch (e) {
+    console.error(`pass ${pass}: bridge request failed (${String(e)})`);
+    return { ...base_record, latency_ms: Date.now() - t0, extraction: null, raw_text: null, parse_error: `network: ${String(e)}` };
+  }
+  const latency_ms = Date.now() - t0;
+  const body = (await res.json().catch(() => ({}))) as { text?: string; json?: unknown; error?: string };
+  if (!res.ok) console.error(`pass ${pass}: bridge HTTP ${res.status} ${body.error ?? ""}`);
+  const extraction = res.ok && body.json ? (body.json as RawExtraction) : null;
+  const parse_error = extraction ? null : res.ok ? "bridge reply has no json field" : `bridge HTTP ${res.status}`;
+  return { ...base_record, latency_ms, extraction, raw_text: extraction ? null : (body.text ?? body.error ?? null), parse_error };
 }
 
 async function main() {
@@ -153,7 +200,10 @@ async function main() {
 
   // Known scale is given per ORIGINAL px; Claude works in resized px.
   const mppResized = mppOrig !== undefined ? mppOrig * (img.original.width / img.resized.width) : undefined;
-  const client = new Anthropic();
+  const backend = process.env.CLAUDE_BACKEND === "bridge" ? "bridge" : "api";
+  const client = backend === "api" ? new Anthropic() : null;
+  const call = (pass: 1 | 2, content: BetaContentBlockParam[]) =>
+    client ? callClaude(client, pass, prompt.system, prompt.schema, content) : callBridge(pass, prompt.system, prompt.schema, content);
 
   const userText = fill(prompt.pass1Template, {
     floor_name: values.floor,
@@ -164,9 +214,9 @@ async function main() {
   });
 
   console.log(`${name}: ${img.original.width}x${img.original.height} -> ${img.resized.width}x${img.resized.height}, pass 1...`);
-  const p1 = await callClaude(client, 1, prompt.system, prompt.schema, [imageBlock(img.buf, img.mediaType), { type: "text", text: userText }]);
+  const p1 = await call(1, [imageBlock(img.buf, img.mediaType), { type: "text", text: userText }]);
   writeFileSync(path.join(dir, "pass1.json"), JSON.stringify({ file, source_png: sourcePng, mpp_original: mppOrig ?? null, original: img.original, resized: img.resized, media_type: img.mediaType, ...p1 }, null, 2));
-  console.log(`  stop=${p1.stop_reason} in=${p1.usage.input_tokens} out=${p1.usage.output_tokens} $${p1.cost_usd?.toFixed(3)} ${(p1.latency_ms / 1000).toFixed(1)}s`);
+  console.log(`  stop=${p1.stop_reason} in=${p1.usage?.input_tokens ?? "-"} out=${p1.usage?.output_tokens ?? "-"} $${p1.cost_usd?.toFixed(3) ?? "-"} ${(p1.latency_ms / 1000).toFixed(1)}s`);
   if (!p1.extraction) process.exit(2);
 
   const finish = async (ex: RawExtraction, suffix: string) => {
@@ -191,13 +241,13 @@ async function main() {
       previous_json: JSON.stringify(p1.extraction),
     });
     console.log("  pass 2...");
-    const p2 = await callClaude(client, 2, prompt.system, prompt.schema, [
+    const p2 = await call(2, [
       imageBlock(img.buf, img.mediaType),
       imageBlock(reviewImg, "image/png"),
       { type: "text", text: text2 },
     ]);
     writeFileSync(path.join(dir, "pass2.json"), JSON.stringify(p2, null, 2));
-    console.log(`  stop=${p2.stop_reason} in=${p2.usage.input_tokens} out=${p2.usage.output_tokens} $${p2.cost_usd?.toFixed(3)} ${(p2.latency_ms / 1000).toFixed(1)}s`);
+    console.log(`  stop=${p2.stop_reason} in=${p2.usage?.input_tokens ?? "-"} out=${p2.usage?.output_tokens ?? "-"} $${p2.cost_usd?.toFixed(3) ?? "-"} ${(p2.latency_ms / 1000).toFixed(1)}s`);
     if (p2.extraction) await finish(p2.extraction, ".pass2");
   }
 }

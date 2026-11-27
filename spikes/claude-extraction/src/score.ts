@@ -96,7 +96,7 @@ export function scoreWalls(gt: Seg[], pred: Seg[], tolPx: number): WallScore {
   };
 }
 
-interface CallFile { cost_usd: number | null; latency_ms: number; usage: { input_tokens: number; output_tokens: number }; model: string; fallback_ran: boolean }
+interface CallFile { cost_usd: number | null; latency_ms: number; usage: { input_tokens: number; output_tokens: number } | null; model: string; fallback_ran: boolean }
 
 function main() {
   const { values } = parseArgs({
