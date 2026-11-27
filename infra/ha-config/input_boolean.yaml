@@ -1,0 +1,13 @@
+# Backing switches, toggle these (or the template entities) from the HA UI.
+light_livingroom:
+  name: Light_LivingRoom (backing)
+  icon: mdi:lightbulb
+light_kitchen:
+  name: Light_Kitchen (backing)
+  icon: mdi:lightbulb
+door_main:
+  name: Door_Main (backing)
+  icon: mdi:door
+door_kitchen:
+  name: Door_Kitchen (backing)
+  icon: mdi:door

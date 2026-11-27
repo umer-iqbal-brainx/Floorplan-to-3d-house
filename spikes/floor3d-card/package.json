@@ -1,0 +1,13 @@
+{
+  "name": "spike-floor3d-card",
+  "private": true,
+  "type": "module",
+  "description": "Spike A (M0-2): generate test-room.glb for floor3d-card",
+  "scripts": {
+    "build": "node make-test-room.mjs",
+    "build:ha": "node make-test-room.mjs --out ../../infra/ha-config/www/floorplan3d/spike/test-room.glb"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  }
+}

@@ -1,0 +1,32 @@
+# Home Assistant test config for the FloorPlan to 3D POC.
+# Runtime state (.storage, db, logs, www) is git-ignored. Do not commit tokens.
+
+default_config:
+
+http:
+  cors_allowed_origins:
+    - http://localhost:5173           # web dev server (Vite)
+    - http://localhost:5180           # HA push spike page (m0-ha-push)
+    - !env_var HA_WEB_ORIGIN http://localhost:8080   # web container, set in docker-compose.ha.yml
+
+# floor3d-card is installed manually (see docs/spikes/floor3d-card.md) and
+# loaded on every frontend page, so it works on storage and YAML dashboards.
+frontend:
+  extra_module_url:
+    - /local/floor3d-card/floor3d-card.js?v=1.5.3
+
+lovelace:
+  dashboards:
+    floor3d-spike:
+      mode: yaml
+      filename: dashboards/floor3d-spike.yaml
+      title: Floor3D Spike
+      icon: mdi:floor-plan
+      show_in_sidebar: true
+      require_admin: false
+
+# Companion integration (ha/floorplan3d_push), mounted by docker-compose.ha.yml
+floorplan3d_push:
+
+input_boolean: !include input_boolean.yaml
+template: !include template.yaml

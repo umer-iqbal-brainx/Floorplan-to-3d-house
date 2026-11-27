@@ -1,0 +1,35 @@
+# Template entities the 3D model binds to.
+# light.light_livingroom, light.light_kitchen, binary_sensor.door_main, binary_sensor.door_kitchen
+- light:
+    - name: Light_LivingRoom
+      unique_id: fp3d_light_livingroom
+      state: "{{ is_state('input_boolean.light_livingroom', 'on') }}"
+      turn_on:
+        action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.light_livingroom
+      turn_off:
+        action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.light_livingroom
+    - name: Light_Kitchen
+      unique_id: fp3d_light_kitchen
+      state: "{{ is_state('input_boolean.light_kitchen', 'on') }}"
+      turn_on:
+        action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.light_kitchen
+      turn_off:
+        action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.light_kitchen
+
+- binary_sensor:
+    - name: Door_Main
+      unique_id: fp3d_door_main
+      device_class: door
+      state: "{{ is_state('input_boolean.door_main', 'on') }}"
+    - name: Door_Kitchen
+      unique_id: fp3d_door_kitchen
+      device_class: door
+      state: "{{ is_state('input_boolean.door_kitchen', 'on') }}"

@@ -12,7 +12,11 @@ infra/ha-config/secrets.yaml
 infra/ha-config/*.db*
 infra/ha-config/*.log*
 infra/ha-config/www/
-infra/ha-config/custom_components/hacs/
+infra/ha-config/custom_components/
+infra/ha-config/.ha_run.lock
+infra/ha-config/blueprints/
+infra/ha-config/tts/
+infra/ha-config/deps/
 infra/ha-config/.HA_VERSION
 infra/ha-config/.cloud/
 

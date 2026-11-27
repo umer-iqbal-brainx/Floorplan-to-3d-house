@@ -1,0 +1,28 @@
+# Home Assistant test instance for the FloorPlan to 3D POC (ticket M0-2).
+# Standalone: `docker compose -f infra/docker-compose.ha.yml up -d`
+# The main infra/docker-compose.yml can pull this in with `include:`.
+# Paths below are relative to this file.
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      # Extra browser origin allowed by CORS (the web container). 5173 is always allowed.
+      HA_WEB_ORIGIN: ${HA_WEB_ORIGIN:-http://localhost:8080}
+    volumes:
+      # rw: HA writes /config/www/floorplan3d/<project_id>/home.glb (companion integration)
+      - ./ha-config:/config
+      # Companion integration from ha/ (m0-ha-push). Until that branch is merged, set
+      # FP3D_PUSH_COMPONENT_DIR to its folder in the m0-ha-push checkout; otherwise HA logs
+      # "Integration 'floorplan3d_push' not found" and Docker creates an empty source folder.
+      - ${FP3D_PUSH_COMPONENT_DIR:-../ha/floorplan3d_push/custom_components/floorplan3d_push}:/config/custom_components/floorplan3d_push:ro
+    ports:
+      # Loopback only: a fresh instance is open for onboarding and /local is unauthenticated.
+      - "127.0.0.1:8123:8123"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8123/manifest.json"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
