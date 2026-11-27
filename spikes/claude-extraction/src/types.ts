@@ -1,8 +1,9 @@
 // Raw Claude output (pixel space, image y-down) and the post-processed plan.
 //
-// GAP: packages/plan-schema (m0-scaffold) is not committed yet. The plan types
-// below are a local stand-in that mirrors docs/plan.md section 3 (metres, Y-up,
-// Wall a/b, Opening t 0..1 along the wall). Swap for the shared package in M4.
+// The plan types below are the spike's working shape (metres, Y-up, Wall a/b,
+// Opening t 0..1). They keep confidence and nullable hinge/swing that the shared
+// @floorplan/plan-schema lacks; src/toSharedPlan.ts maps to the shared shape and
+// lists the gaps.
 
 export type OpeningType = "door" | "sliding_door" | "double_door" | "garage_door" | "window" | "opening";
 export type HingeSide = "start" | "end";

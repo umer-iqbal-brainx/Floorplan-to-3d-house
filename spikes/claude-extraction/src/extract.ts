@@ -16,6 +16,8 @@ import { parseArgs } from "node:util";
 import { costUsd } from "./cost.js";
 import { drawFinalOverlay, drawRawOverlay } from "./overlay.js";
 import { postprocess } from "./postprocess.js";
+import { toSharedPlan } from "./toSharedPlan.js";
+import { PlanDocSchema } from "../vendor/plan-schema.js";
 import { fill, loadPrompt } from "./prompt.js";
 import type { RawExtraction } from "./types.js";
 
@@ -170,6 +172,12 @@ async function main() {
   const finish = async (ex: RawExtraction, suffix: string) => {
     const res = postprocess(ex, { originalWidth: img.original.width, originalHeight: img.original.height, mPerPx: mppOrig });
     writeFileSync(path.join(dir, `final${suffix}.json`), JSON.stringify(res, null, 2));
+    // Shared @floorplan/plan-schema shape, with every invented value listed.
+    const shared = toSharedPlan(res.plan, { floorId: "floor0", floorAboveId: "floor1" });
+    const check = PlanDocSchema.safeParse(shared.plan);
+    const schemaIssues = check.success ? [] : check.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+    if (schemaIssues.length) console.error(`  plandoc fails @floorplan/plan-schema: ${schemaIssues.length} issue(s)`);
+    writeFileSync(path.join(dir, `plandoc${suffix}.json`), JSON.stringify({ ...shared, schemaIssues }, null, 2));
     await sharp(await drawFinalOverlay(img.oriented, res)).toFile(path.join(dir, `overlay${suffix}.png`));
     console.log(`  walls=${res.plan.walls.length} openings=${res.plan.openings.length} rooms=${res.plan.rooms.length} scale=${res.scaleSource} warnings=${res.warnings.length}`);
   };

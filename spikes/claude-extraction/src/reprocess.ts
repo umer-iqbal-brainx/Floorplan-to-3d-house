@@ -6,6 +6,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { drawFinalOverlay } from "./overlay.js";
 import { postprocess } from "./postprocess.js";
+import { toSharedPlan } from "./toSharedPlan.js";
+import { PlanDocSchema } from "../vendor/plan-schema.js";
 import type { RawExtraction } from "./types.js";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { mpp: { type: "string" } } });
@@ -27,6 +29,12 @@ for (const [src, suffix] of [["pass1.json", ""], ["pass2.json", ".pass2"]] as co
     mPerPx: mpp,
   });
   writeFileSync(path.join(dir, `final${suffix}.json`), JSON.stringify(res, null, 2));
+  // Shared @floorplan/plan-schema shape, with every invented value listed.
+  const shared = toSharedPlan(res.plan, { floorId: "floor0", floorAboveId: "floor1" });
+  const check = PlanDocSchema.safeParse(shared.plan);
+  const schemaIssues = check.success ? [] : check.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  if (schemaIssues.length) console.error(`  plandoc fails @floorplan/plan-schema: ${schemaIssues.length} issue(s)`);
+  writeFileSync(path.join(dir, `plandoc${suffix}.json`), JSON.stringify({ ...shared, schemaIssues }, null, 2));
   await sharp(await drawFinalOverlay(p1.source_png ?? p1.file, res)).toFile(path.join(dir, `overlay${suffix}.png`));
   console.log(`${src}: walls=${res.plan.walls.length} openings=${res.plan.openings.length} warnings=${res.warnings.length}`);
 }
