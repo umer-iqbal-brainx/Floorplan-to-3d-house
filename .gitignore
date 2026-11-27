@@ -1,0 +1,20 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+coverage/
+.DS_Store
+
+# Home Assistant runtime state (tokens, db, logs) when infra/ha-config is mounted as /config
+infra/ha-config/.storage/
+infra/ha-config/secrets.yaml
+infra/ha-config/*.db*
+infra/ha-config/*.log*
+infra/ha-config/www/
+infra/ha-config/custom_components/hacs/
+infra/ha-config/.HA_VERSION
+infra/ha-config/.cloud/
+
+# docker volume data
+infra/data/
