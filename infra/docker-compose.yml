@@ -1,0 +1,99 @@
+# Local stack: postgres, minio (+ bucket init), api, web.
+# Run from the repo root: docker compose -f infra/docker-compose.yml up --build
+# Credentials and host ports below are local-only defaults. Override them in infra/.env
+# (git-ignored; see infra/.env.example).
+name: floorplan3d
+
+# Home Assistant lives in its own file (owned by the HA spike). Uncomment to run both together:
+# include:
+#   - docker-compose.ha.yml
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-floorplan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-floorplan}
+      POSTGRES_DB: ${POSTGRES_DB:-floorplan}
+    ports:
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # MinIO stopped publishing free images to Docker Hub and quay.io in 2025. Chainguard's image is
+  # MinIO built from source and kept patched; pinned by digest (RELEASE.2026-11-23T00-10-37Z).
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:b288eaa709ba2f799a39e9a8ceda71a08fabf90109b12c90badba9afff29485c
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-floorplan}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-local-only}
+    ports:
+      - '127.0.0.1:${MINIO_HOST_PORT:-9000}:9000'
+      - '127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      # No curl, wget or grep in the image; bash /dev/tcp and a status-line match are enough.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          read -r status <&3 && [[ $$status == *" 200 "* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: creates the app bucket, then exits.
+  minio-init:
+    image: cgr.dev/chainguard/minio-client@sha256:e6fa3a97652e91c8608d9a870d9b080bc38bb28b91f7f7a0f1250455ec122b8d
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER:-floorplan}:${MINIO_ROOT_PASSWORD:-change-me-local-only}@minio:9000
+    command: ['mb', '--ignore-existing', 'local/${MINIO_BUCKET:-floorplan}']
+    restart: on-failure
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-floorplan}:${POSTGRES_PASSWORD:-floorplan}@postgres:5432/${POSTGRES_DB:-floorplan}
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: 'false'
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-floorplan}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-local-only}
+      MINIO_BUCKET: ${MINIO_BUCKET:-floorplan}
+    ports:
+      - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - '127.0.0.1:${WEB_HOST_PORT:-8080}:8080'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  minio-data:
