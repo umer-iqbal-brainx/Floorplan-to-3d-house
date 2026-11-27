@@ -14,6 +14,7 @@ export default tseslint.config(
       'ha/**',
       'spikes/**',
       'infra/ha-config/**',
+      '.claude/**',
     ],
   },
   js.configs.recommended,

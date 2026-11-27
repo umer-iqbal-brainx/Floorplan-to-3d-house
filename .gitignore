@@ -22,3 +22,6 @@ infra/ha-config/.cloud/
 
 # docker volume data
 infra/data/
+
+# Claude Code session worktrees
+.claude/worktrees/

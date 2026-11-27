@@ -7,3 +7,5 @@ ha/
 spikes/
 infra/ha-config/
 infra/docker-compose.ha.yml
+
+.claude/
