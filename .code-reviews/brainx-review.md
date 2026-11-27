@@ -1,15 +1,17 @@
 ---
-diff_hash: 168838ce4a52721848a74ab498223f3fd498860cc8df053cc4995ac7d019f4ea
-reviewed_at: 2026-11-27T12:05:43Z
+diff_hash: e626974ee5faca4711639fb12221b5e2cd26415a92d5e03d786f22dd75764c15
+reviewed_at: 2026-11-27T12:24:08Z
 ---
 
 ## Summary
 
-Initial commit: `.gitignore` plus two planning docs (`docs/plan.md` implementation plan, `docs/ai-extraction-prompt.md` Claude extraction prompt and JSON schema). No application code yet.
+Spike C (M0): standalone TypeScript package `spikes/claude-extraction` that sends a floor plan image to `claude-opus-5-5` with the prompt and schema read from `docs/ai-extraction-prompt.md`, post-processes the output (rescale, endpoint merge, ortho snap, T-junction split, opening re-attach, metres + y-flip, polygon winding), draws overlays, and scores walls against ground truth. Includes a synthetic plan generator, two synthetic samples, a browser tracing tool and unit tests. The doc change reverses the earlier "invert `swing_side`" rule and adds the image size to the pass-2 message.
 
-Stack: no marker matched (no `package.json`, `Gemfile`, `composer.json`, `pubspec.yaml`, Xcode or Gradle project). Generic review applied: the docs were checked for internal contradictions, data-contract gaps and security gaps that would carry into the code built from them.
+Fresh review. The previous `brainx-review.md` covered commit 19bc762 (already finalized in the ledger) and none of these files, so its findings were not carried over.
 
-Re-review (2026-11-27T12:05:43Z): there is no prior commit to diff against, so every finding was re-checked against the current staged files. Five of six are fixed. The Low finding on unverified Claude API parameter names stays open: the doc now lists them as an M4 check, but they still have not been verified (the API reference could not be loaded in this run either). `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
+Stack: no marker in the repo root. `spikes/claude-extraction/package.json` has none of the listed framework markers (Node CLI using `@anthropic-ai/sdk`, `sharp`, `dotenv`), so a generic review was applied. `npx tsc --noEmit` passes and `npx vitest run` passes (16 tests). The typecheck passing against `@anthropic-ai/sdk` 1.14 means `betas`, `fallbacks`, `thinking: adaptive`, `output_config.effort/format`, `usage.iterations` and `stop_details` exist in the SDK types; their runtime behaviour was not exercised here. Model prices in `src/cost.ts` are marked unverified in the code, which is correct per org policy.
+
+`diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`. Scope: all changes (option b); everything was already staged and there were no unstaged changes.
 
 ## Findings
 
@@ -18,38 +20,68 @@ Re-review (2026-11-27T12:05:43Z): there is no prior commit to diff against, so e
 ### High (0)
 
 ### Medium (4)
-- **docs/ai-extraction-prompt.md:10** — The doc said the API resizes the image before sending it, "so returned pixel coordinates map straight back to the stored image". That is only true if the resized copy is the one stored. *(correctness)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: Line 10 now says MinIO keeps the original and Claude sees a resized copy. Post-processing step 1 (line 15) rescales by `original / resized`, and `metres_per_pixel` is converted to resized-pixel units. `docs/plan.md:142-143` (M4) matches.
-
-- **docs/ai-extraction-prompt.md:27** — AI output is image pixels (y down, top-left origin) while the model is Y-up, bottom-left origin, and post-processing did not mention flipping y, swing side or polygon winding. *(correctness)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: Post-processing steps 4 and 5 (lines 18-19) now state the y-flip formula, invert `swing_side`, reverse room/stair winding, note `hinge_side` is unaffected, and require a door-swing unit test in `packages/geometry`. `docs/plan.md:143` references it.
-
-- **docs/plan.md:16** — "One continuous wall per segment, never split or duplicated" contradicted junction splitting in the prompt and post-processing; openings would also point at pre-split wall ids. *(consistency)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: `docs/plan.md:16` now says walls are never split per room but are split at real T/L junctions. `docs/ai-extraction-prompt.md:17` re-attaches openings after the split and treats Claude's `wall_id` as a hint, and line 20 explains the distinction.
-
-- **.gitignore:1** — HA runtime state (`.storage/`, `secrets.yaml`, db, logs) under `infra/ha-config`, docker volume data and `coverage/` were not ignored. *(security)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: `.gitignore` now ignores `coverage/`, `infra/ha-config/.storage/`, `secrets.yaml`, `*.db*`, `*.log*`, `www/`, HACS, `.HA_VERSION`, `.cloud/` and `infra/data/`. Compose volumes must point at `infra/data/` for the last one to apply.
-
-### Low (2)
-- **docs/ai-extraction-prompt.md:9** — Possible hallucinated API references (flagged per org policy). `fallbacks: "default"`, the beta header `server-side-fallback-2026-07-01`, and `output_config.effort` / `output_config.format` have not been checked against the Claude API reference. If any name is wrong, M4 fails on its first call. *(maintainability)*
+- **spikes/claude-extraction/src/extract.ts:44** — `resizeForClaude` applies `.rotate()` (EXIF auto-orient) to the copy Claude sees, but takes `original.width/height` from `metadata()`, which reports the pre-rotation size. For an EXIF-rotated input (orientation 5 to 8, typical for phone photos of listing plans) width and height are swapped, so `rescale` maps coordinates with the wrong factors, and `drawFinalOverlay` draws on the unrotated original file. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Line 217 now adds these to the M4 check list, which is the right mitigation, but the names are still unverified in the doc (the API reference could not be loaded in this re-review). Verify them now and link the doc pages, or set status: skipped with a reason pointing at the M4 check.
+  - ai_reasoning: Use the oriented size (`meta.autoOrient` in current sharp, or swap width/height when `meta.orientation >= 5`), and either write an auto-oriented original to `out/<name>/` for overlays and scoring or reject rotated inputs with a clear error. The synthetic PNGs have no EXIF, so tests do not catch this.
 
-- **docs/plan.md:136** — The push path built from `<project>` had no sanitisation rule, and unauthenticated `/local/` exposure was not listed as a known limit. *(security)*
-  - status: fixed
+- **spikes/claude-extraction/src/postprocess.ts:265** — The prompt (`docs/ai-extraction-prompt.md:56`) defines `swing_side` as left/right "of the wall direction start->end", in the same sentence where `start`/`end` mean the opening's own two points. The code instead treats it as relative to the `wall_id` wall's x1->x2 and flips only on that. If Claude reads it as relative to the opening's points and lists them against the wall direction, the door swings to the wrong side; the unit test with a right-to-left wall uses opening points in the same direction as the wall, so it cannot tell the two readings apart. *(correctness)*
+  - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Line 136 uses `<project_id>`; line 137 validates it against `[a-z0-9_-]+` and rejects resolved paths outside `/config/www/floorplan3d/`; line 138 records the `/local/` exposure as a known limit.
+  - ai_reasoning: Make the prompt unambiguous. Defining swing relative to the opening's own start->end (the same frame as `hinge_side`) and flipping on `reversed` (line 261) removes the dependence on `wall_id`, which is only a hint after the split. Add a test where opening points run against the wall direction.
+
+- **spikes/claude-extraction/src/extract.ts:92** — `JSON.parse(text)` is not guarded. If an `end_turn` response is not valid JSON (for example a fallback model that does not honour `output_config.format`), it throws before `pass1.json` is written, so the paid response, usage and cost are lost and the run exits with a stack trace. *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Wrap the parse in try/catch, log the error, keep `raw_text` and return `extraction: null` so the record is still written and `process.exit(2)` handles it.
+
+- **spikes/claude-extraction/src/reprocess.ts:23** — `extract.ts` uses `--mpp` but never saves it in `pass1.json` (line 148), and `reprocess` only uses a scale passed on its own command line. Running `reprocess out/<name>` as the README shows, after an extract with `--mpp`, silently switches to hint or default scale and overwrites `final.json` and the overlay with different metres. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Save `mpp_original` in `pass1.json` and use it in `reprocess` when `--mpp` is not given.
+
+### Low (4)
+- **spikes/claude-extraction/src/extract.ts:130** — Numeric CLI options are not validated. `--mpp abc` gives `NaN`, which is sent to Claude as "NaN m per px" and passed to `postprocess` as a defined `mPerPx`, so every coordinate becomes NaN. `--type` silently treats any value other than `listing` as `architect`. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Reject non-finite or non-positive `--mpp` / `--max-edge` and unknown `--type` values with the usage message.
+
+- **spikes/claude-extraction/src/extract.ts:179** — The entry-point check `import.meta.url === \`file://${process.argv[1]}\`` fails when the path contains spaces or non-ASCII characters (the URL is percent-encoded), so `main()` silently never runs. Same pattern in `overlay.ts:87` and `score.ts:136`. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Compare against `pathToFileURL(process.argv[1]).href` from `node:url`.
+
+- **spikes/claude-extraction/src/score.ts:123** — If either pass has `cost_usd: null` (fallback model not in the price table), the 1+2 cost becomes `NaN` and prints as "NaN" instead of "-". The `fallback` column for the pass-1 row also turns true when only pass 2 used the fallback. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Return null when either cost is null, and report fallback per pass.
+
+- **spikes/claude-extraction/src/postprocess.ts:197** — When a node lies within `tol` of two host walls (for example close parallel walls), it is recorded as a split on both and then projected onto each in turn, so it ends on the last host only and the first host's split point is off that wall. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Keep only the nearest host per node (smallest `d`), or warn when a node has more than one host.
 
 ## Reviewed files
-- .gitignore
 - docs/ai-extraction-prompt.md
-- docs/plan.md
+- spikes/claude-extraction/.env.example
+- spikes/claude-extraction/.gitignore
+- spikes/claude-extraction/README.md
+- spikes/claude-extraction/package.json
+- spikes/claude-extraction/package-lock.json (skimmed: dependency set only)
+- spikes/claude-extraction/samples/synth-a.gt.json
+- spikes/claude-extraction/samples/synth-b.gt.json
+- spikes/claude-extraction/samples/synth-a.png (skipped: binary)
+- spikes/claude-extraction/samples/synth-b.png (skipped: binary)
+- spikes/claude-extraction/src/cost.ts
+- spikes/claude-extraction/src/extract.ts
+- spikes/claude-extraction/src/overlay.ts
+- spikes/claude-extraction/src/postprocess.ts
+- spikes/claude-extraction/src/prompt.ts
+- spikes/claude-extraction/src/reprocess.ts
+- spikes/claude-extraction/src/score.ts
+- spikes/claude-extraction/src/synth.ts
+- spikes/claude-extraction/src/types.ts
+- spikes/claude-extraction/test/postprocess.test.ts
+- spikes/claude-extraction/test/score.test.ts
+- spikes/claude-extraction/tools/trace.html
+- spikes/claude-extraction/tsconfig.json

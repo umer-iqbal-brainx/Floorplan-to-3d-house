@@ -17,7 +17,7 @@
   2. Merge endpoints closer than ~8 px, snap near-orthogonal walls to 0°/90°, drop zero-length walls.
   3. Split walls at T-junctions (graph segments, see note below), then re-attach every opening to the segment that contains it. Claude's `wall_id` refers to pre-split walls, so it is only a hint.
   4. Convert to metres with the scale and **flip y** (image y-down, top-left origin → plan Y-up, bottom-left origin: `y_m = (imageHeight - y_px) * mPerPx`).
-  5. Because the flip mirrors the plan, invert `swing_side` (left ↔ right) and reverse room/stair polygon winding. `hinge_side` (start/end) is unaffected. `packages/geometry` has a unit test for door swing after conversion.
+  5. Normalise room/stair polygons to counter-clockwise in the Y-up frame (the flip changes the sign of the winding). Do **not** invert `swing_side`: Claude reads "left of start->end" off the picture, and the visual left in a y-down image, `(dy, -dx)`, becomes the standard left normal `(-dy', dx')` after the flip, so "left" stays "left". `hinge_side` is re-expressed against the final segment direction (flipped if the opening's points run against it), and `swing_side` is flipped only if the final segment runs opposite to Claude's `wall_id` wall. Verified in Spike C by unit tests and by drawing the swing arcs back onto the source image (`spikes/claude-extraction`, test "door swing after y-flip"). Earlier drafts of this doc said to invert `swing_side`; that put every door on the wrong side.
 - **Junction splitting vs. "walls never split":** walls are split only at real junctions in the wall graph so corners join cleanly. They are never split or duplicated per room (see plan decisions).
 - **Data rule:** only sample, public or BrainX-owned plans go to the API. Client plans need written approval first (org policy).
 
@@ -52,9 +52,13 @@ Openings (doors and windows)
   that wall.
 - type: "door", "sliding_door", "double_door", "garage_door", "window", or "opening"
   (a gap with no door).
-- For hinged doors, give hinge_side ("start" or "end", meaning which of your two points
-  the hinge is at) and swing_side ("left" or "right" of the wall direction start->end),
-  read from the door arc. Use null if there is no arc.
+- For hinged doors, read the door arc and give:
+  - hinge_side: "start" or "end", which of the opening's two points (x1,y1)/(x2,y2) the
+    hinge is at.
+  - swing_side: the side of the WALL the leaf opens into, "left" or "right" as seen in
+    the image when travelling along the wall from the wall's (x1,y1) to its (x2,y2).
+    This uses the wall's direction, not the order of the opening's points.
+  Use null for both if there is no arc.
 
 Rooms
 - One entry per enclosed space with a label or an obvious use.
@@ -87,7 +91,7 @@ Quality
 Floor: {{floor_name}}
 Image size: {{width}} x {{height}} px
 Known scale: {{metres_per_pixel or "unknown"}}
-Plan type: {{"architect drawing" | "real-estate listing image"}}
+Plan type: {{plan_type: "architect drawing" | "real-estate listing image"}}
 
 Extract the walls, openings, rooms, stairs and scale hints from this floor plan.
 ```
@@ -97,6 +101,8 @@ Image block first, then this text.
 ## User message (pass 2, review)
 
 ```text
+Image size: {{width}} x {{height}} px
+
 The first image is the original plan. The second image is the same plan with your
 extracted walls drawn in red and openings in blue. Your previous JSON is below.
 
