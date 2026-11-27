@@ -10,20 +10,26 @@ import {
 import { makeTestGlb } from "./glb.ts";
 import { PROJECT_ID_RE, type LovelaceConfig, projectFolder, renderCardTemplate, upsertFloor3dCard } from "./lovelace.ts";
 
-// Placeholder until Spike A (docs/spikes/floor3d-card.md) confirms the keys for the pinned card.
+// Draft keys from Spike A (floor3d-card v.1.5.3, docs/spikes/floor3d-card.md on m0-ha-card's branch).
+// Entities are left empty: the generated test box has no light/door nodes to bind.
 const DEFAULT_TEMPLATE = `{
   "type": "custom:floor3d-card",
   "name": "\${NAME}",
   "path": "\${PATH}",
   "objfile": "\${OBJFILE}",
-  "style": "height: 75vh",
+  "backgroundColor": "#202428",
+  "globalLightPower": 0.8,
   "entities": []
 }`;
 
 const TOKENS_KEY = "fp3d-spike-ha-tokens";
+const OWN_DASHBOARD = "floorplan-3d"; // url_path must contain a hyphen
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let conn: Connection | null = null;
+// Dashboards this page created (lovelace/dashboards/create succeeded) in this page load.
+// Only these may be written while they still have no stored config.
+const createdHere = new Set<string>();
 let auth: Auth | null = null;
 
 function log(msg: string, data?: unknown) {
@@ -205,16 +211,17 @@ $("createDashboard").onclick = async () => {
   try {
     await ws({
       type: "lovelace/dashboards/create",
-      url_path: "floorplan-3d", // must contain a hyphen
+      url_path: OWN_DASHBOARD,
       title: "Floor Plan 3D",
       icon: "mdi:floor-plan",
       show_in_sidebar: true,
       require_admin: false,
       mode: "storage",
     });
-    log("Created dashboard /floorplan-3d");
+    createdHere.add(OWN_DASHBOARD);
+    log(`Created dashboard /${OWN_DASHBOARD}`);
     await loadDashboards();
-    $<HTMLSelectElement>("dashboard").value = "floorplan-3d";
+    $<HTMLSelectElement>("dashboard").value = OWN_DASHBOARD;
   } catch (e) {
     log(`Create dashboard failed: ${errMsg(e)}`);
   }
@@ -236,12 +243,16 @@ $("push").onclick = async () => {
     try {
       current = await ws<LovelaceConfig>({ type: "lovelace/config", url_path: urlPath, force: false });
     } catch (e) {
-      if ((e as any)?.code === "config_not_found") {
+      if ((e as any)?.code !== "config_not_found") throw e;
+      // No stored config = the dashboard shows an auto-generated view. Saving would replace
+      // that, so only do it on a dashboard this page just created (a new one is in this state too).
+      if (!urlPath || !createdHere.has(urlPath)) {
         throw new Error(
-          "Dashboard has no stored config (auto-generated). Take control in the HA UI or use the floorplan-3d dashboard.",
+          "Dashboard has no stored config (auto-generated). Take control in the HA UI, or create a dashboard from this page.",
         );
       }
-      throw e;
+      current = { views: [] };
+      log(`/${urlPath} was created here and has no stored config yet, starting from an empty one`);
     }
 
     // b) upload the GLB (raw body)
