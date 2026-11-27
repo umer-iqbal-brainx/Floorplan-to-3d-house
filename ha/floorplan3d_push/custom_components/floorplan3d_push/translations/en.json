@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Floor Plan 3D Push",
+        "description": "Adds an admin-only upload endpoint at /api/floorplan3d_push/upload. Models are stored in /config/www/floorplan3d/ and served at /local/floorplan3d/ without authentication."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured. Only a single configuration is possible."
+    }
+  }
+}

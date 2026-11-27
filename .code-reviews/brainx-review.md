@@ -1,15 +1,18 @@
 ---
-diff_hash: 168838ce4a52721848a74ab498223f3fd498860cc8df053cc4995ac7d019f4ea
-reviewed_at: 2026-11-27T12:05:43Z
+diff_hash: 4274337fa8cb29c97351a47438e7a78c2dacb3e5424b14debfb8a29b08a15bf9
+reviewed_at: 2026-11-27T12:20:23Z
 ---
 
 ## Summary
 
-Initial commit: `.gitignore` plus two planning docs (`docs/plan.md` implementation plan, `docs/ai-extraction-prompt.md` Claude extraction prompt and JSON schema). No application code yet.
+M0 HA push. Two parts:
 
-Stack: no marker matched (no `package.json`, `Gemfile`, `composer.json`, `pubspec.yaml`, Xcode or Gradle project). Generic review applied: the docs were checked for internal contradictions, data-contract gaps and security gaps that would carry into the code built from them.
+- `ha/floorplan3d_push/`: Home Assistant custom integration (YAML or config entry) that registers an admin-only `POST /api/floorplan3d_push/upload` endpoint. It validates `project_id` and the GLB header, then writes the file atomically to `/config/www/floorplan3d/<project_id>/home.glb`. It also adds an authenticated `GET .../info` endpoint. Includes pytest tests.
+- `spikes/ha-push/`: Vite + TypeScript spike page. It connects to HA (long-lived token or login flow), lists areas and entities, uploads a GLB, and adds or replaces a `floor3d-card` in a Lovelace dashboard. Pure Lovelace helpers have node:test unit tests.
 
-Re-review (2026-11-27T12:05:43Z): there is no prior commit to diff against, so every finding was re-checked against the current staged files. Five of six are fixed. The Low finding on unverified Claude API parameter names stays open: the doc now lists them as an M4 check, but they still have not been verified (the API reference could not be loaded in this run either). `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
+Stack: no marker matched (the spike's `package.json` has no React, NestJS or Express; the integration is Python). Generic review applied (correctness, security, consistency, maintainability) plus Home Assistant integration conventions.
+
+Fresh review. The previous `brainx-review.md` belonged to commit 19bc762, which is already finalized in the ledger. Checks run: integration `pytest` 51 passed; spike `npm test` 8 passed; `tsc --noEmit` clean; `npm audit` 0 vulnerabilities. Path traversal, symlink escape, auth/admin gating, CORS scoping, body size limits and atomic writes all look sound, and tests cover them. `diff_hash` is the SHA-256 of `git diff --cached` excluding `.code-reviews/`.
 
 ## Findings
 
@@ -17,39 +20,57 @@ Re-review (2026-11-27T12:05:43Z): there is no prior commit to diff against, so e
 
 ### High (0)
 
-### Medium (4)
-- **docs/ai-extraction-prompt.md:10** — The doc said the API resizes the image before sending it, "so returned pixel coordinates map straight back to the stored image". That is only true if the resized copy is the one stored. *(correctness)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: Line 10 now says MinIO keeps the original and Claude sees a resized copy. Post-processing step 1 (line 15) rescales by `original / resized`, and `metres_per_pixel` is converted to resized-pixel units. `docs/plan.md:142-143` (M4) matches.
-
-- **docs/ai-extraction-prompt.md:27** — AI output is image pixels (y down, top-left origin) while the model is Y-up, bottom-left origin, and post-processing did not mention flipping y, swing side or polygon winding. *(correctness)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: Post-processing steps 4 and 5 (lines 18-19) now state the y-flip formula, invert `swing_side`, reverse room/stair winding, note `hinge_side` is unaffected, and require a door-swing unit test in `packages/geometry`. `docs/plan.md:143` references it.
-
-- **docs/plan.md:16** — "One continuous wall per segment, never split or duplicated" contradicted junction splitting in the prompt and post-processing; openings would also point at pre-split wall ids. *(consistency)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: `docs/plan.md:16` now says walls are never split per room but are split at real T/L junctions. `docs/ai-extraction-prompt.md:17` re-attaches openings after the split and treats Claude's `wall_id` as a hint, and line 20 explains the distinction.
-
-- **.gitignore:1** — HA runtime state (`.storage/`, `secrets.yaml`, db, logs) under `infra/ha-config`, docker volume data and `coverage/` were not ignored. *(security)*
-  - status: fixed
-  - dev_reasoning: N/A
-  - ai_reasoning: `.gitignore` now ignores `coverage/`, `infra/ha-config/.storage/`, `secrets.yaml`, `*.db*`, `*.log*`, `www/`, HACS, `.HA_VERSION`, `.cloud/` and `infra/data/`. Compose volumes must point at `infra/data/` for the last one to apply.
-
-### Low (2)
-- **docs/ai-extraction-prompt.md:9** — Possible hallucinated API references (flagged per org policy). `fallbacks: "default"`, the beta header `server-side-fallback-2026-07-01`, and `output_config.effort` / `output_config.format` have not been checked against the Claude API reference. If any name is wrong, M4 fails on its first call. *(maintainability)*
+### Medium (1)
+- **ha/floorplan3d_push/custom_components/floorplan3d_push/__init__.py:54** — Removing or disabling the integration leaves the admin upload endpoint live and still writing to `/config/www` until HA restarts *(security)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Line 217 now adds these to the M4 check list, which is the right mitigation, but the names are still unverified in the doc (the API reference could not be loaded in this re-review). Verify them now and link the doc pages, or set status: skipped with a reason pointing at the M4 check.
+  - ai_reasoning: `async_unload_entry` returns `True` and `hass.data[DOMAIN]` stays `True`. aiohttp routes cannot be removed, so `Floorplan3dUploadView.post` keeps accepting uploads after the user deletes the config entry. A user who removes the integration reasonably expects the write endpoint to be gone. Fix: track a "loaded" flag (set in `async_setup`/`async_setup_entry`, cleared in `async_unload_entry` when the entry was the source). Have both views return 404 or 503 while it is cleared, and keep the "registered" guard separate so views are not registered twice. Add a test: unload the entry, then POST and expect a non-200 with no file written.
 
-- **docs/plan.md:136** — The push path built from `<project>` had no sanitisation rule, and unauthenticated `/local/` exposure was not listed as a known limit. *(security)*
-  - status: fixed
+### Low (4)
+- **ha/floorplan3d_push/custom_components/floorplan3d_push/views.py:69** — An over-long multipart `project_id` returns 413 "GLB larger than 20971520 bytes" instead of 400 *(correctness)*
+  - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Line 136 uses `<project_id>`; line 137 validates it against `[a-z0-9_-]+` and rejects resolved paths outside `/config/www/floorplan3d/`; line 138 records the `/local/` exposure as a known limit.
+  - ai_reasoning: `_read_limited(part, MAX_PROJECT_ID_LEN + 1)` raises `PayloadTooLargeError` for a 66+ byte `project_id`. `post` maps that to a 413 that blames the GLB size. The raw-body path returns 400 for the same input. Return 400 with the `project_id` message instead (for example, read up to a small cap and let `resolve_project_dir` reject it).
+- **ha/floorplan3d_push/custom_components/floorplan3d_push/views.py:65** — Multipart parsing has no total-body limit when `Content-Length` is absent *(security)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: With chunked transfer encoding, the early `content_length` check is skipped. Each `file` part may be up to 20 MB and replaces the previous one. Unknown parts are drained with `part.release()` and no limit. Memory is bounded at about two parts, but the request can stream indefinitely. Only admins can reach this, so impact is low. A running byte counter across all parts, or rejecting a second `file` part, would close it.
+- **ha/floorplan3d_push/custom_components/floorplan3d_push/views.py:105** — `resolve_project_dir` runs `Path.resolve()` (lstat/readlink syscalls) on the event loop *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: HA's rule is no filesystem I/O in the event loop, and the write is already offloaded with `async_add_executor_job`. Resolution does symlink lookups on `/config/www`, which can be a mounted volume. The cost is small and HA's blocking-call detector did not flag it in tests. Moving the resolve into the same executor job as the write would be consistent and would also shrink the check-then-write window.
+- **ha/floorplan3d_push/README.md:8** — The HACS install instruction will not work from this monorepo layout *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: HACS expects `custom_components/<domain>/` (and `hacs.json`) at the repository root. Here they sit under `ha/floorplan3d_push/` inside the POC repo, so adding the repo as a HACS custom repository will fail. Either say HACS needs a dedicated repo (or a split/subtree), or drop the HACS line until one exists and keep only the manual copy step.
 
 ## Reviewed files
-- .gitignore
-- docs/ai-extraction-prompt.md
-- docs/plan.md
+- ha/floorplan3d_push/.gitignore
+- ha/floorplan3d_push/README.md
+- ha/floorplan3d_push/custom_components/__init__.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/__init__.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/config_flow.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/const.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/manifest.json
+- ha/floorplan3d_push/custom_components/floorplan3d_push/storage.py
+- ha/floorplan3d_push/custom_components/floorplan3d_push/strings.json
+- ha/floorplan3d_push/custom_components/floorplan3d_push/translations/en.json
+- ha/floorplan3d_push/custom_components/floorplan3d_push/views.py
+- ha/floorplan3d_push/hacs.json
+- ha/floorplan3d_push/pytest.ini
+- ha/floorplan3d_push/requirements_test.txt
+- ha/floorplan3d_push/tests/__init__.py
+- ha/floorplan3d_push/tests/conftest.py
+- ha/floorplan3d_push/tests/test_config_flow.py
+- ha/floorplan3d_push/tests/test_storage.py
+- ha/floorplan3d_push/tests/test_views.py
+- spikes/ha-push/.gitignore
+- spikes/ha-push/index.html
+- spikes/ha-push/package.json
+- spikes/ha-push/src/glb.ts
+- spikes/ha-push/src/lovelace.test.ts
+- spikes/ha-push/src/lovelace.ts
+- spikes/ha-push/src/main.ts
+- spikes/ha-push/tsconfig.json
+- spikes/ha-push/vite.config.ts
+- spikes/ha-push/package-lock.json (skimmed: lockfile, checked via `npm audit` only)

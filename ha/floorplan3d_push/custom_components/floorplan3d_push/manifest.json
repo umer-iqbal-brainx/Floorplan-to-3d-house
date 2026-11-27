@@ -1,0 +1,13 @@
+{
+  "domain": "floorplan3d_push",
+  "name": "Floor Plan 3D Push",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["http"],
+  "documentation": "https://example.com/floorplan3d_push",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
