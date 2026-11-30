@@ -23,6 +23,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { FloorEntity, ProjectEntity } from '../database/entities.js';
+import { exportKey } from '../exports/glb.js';
 import { ImageStore } from '../storage/image-store.js';
 import { IMAGE_EXTENSION, sniffImageType } from './images.js';
 
@@ -123,7 +124,8 @@ export class ProjectsService {
       await m.delete(ProjectEntity, { id });
       return floors.flatMap((f) => (f.imageKey ? [f.imageKey] : []));
     });
-    await this.images.deleteQuietly(keys);
+    // Plan images and the latest GLB export go with the project.
+    await this.images.deleteQuietly([...keys, exportKey(id)]);
   }
 
   /** Adds a floor on top of the existing ones. */

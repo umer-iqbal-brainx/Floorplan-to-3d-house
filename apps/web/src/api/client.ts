@@ -1,6 +1,7 @@
 import type {
   CreateFloorBody,
   CreateProjectBody,
+  ExportInfo,
   FloorDto,
   ProjectDto,
   ProjectSummary,
@@ -74,6 +75,11 @@ export const api = {
   /** `image` must be a PNG or JPEG blob (PDFs are rasterised first, see upload/). */
   uploadFloorImage: (floorId: string, image: Blob) =>
     request<FloorDto>('PUT', `/floors/${floorId}/image`, image),
+  /** Stores `glb` as the project's latest export (MinIO `exports/<projectId>/home.glb`). */
+  uploadExport: (projectId: string, glb: Blob) =>
+    request<ExportInfo>('PUT', `/projects/${projectId}/export.glb`, glb, {
+      contentType: 'model/gltf-binary',
+    }),
 };
 
 export type Api = typeof api;

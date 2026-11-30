@@ -1,6 +1,7 @@
 import { IMAGE_CONTENT_TYPES, MAX_IMAGE_BYTES } from '@floorplan/plan-schema';
 import { VersioningType } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { GLB_CONTENT_TYPE, MAX_EXPORT_BYTES } from './exports/glb.js';
 
 /** Create the app with `{ bodyParser: false }`; configureApp registers the parsers it needs. */
 export const APP_OPTIONS = { bodyParser: false } as const;
@@ -19,4 +20,6 @@ export function configureApp(app: NestExpressApplication): void {
   app.useBodyParser('json', { limit: JSON_LIMIT });
   // Image uploads arrive as the raw request body (PUT /api/v1/floors/:id/image).
   app.useBodyParser('raw', { type: [...IMAGE_CONTENT_TYPES], limit: MAX_IMAGE_BYTES });
+  // GLB exports likewise (PUT /api/v1/projects/:id/export.glb).
+  app.useBodyParser('raw', { type: GLB_CONTENT_TYPE, limit: MAX_EXPORT_BYTES });
 }
