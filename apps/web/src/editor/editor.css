@@ -6,10 +6,20 @@
 /*
  * Default token values, so the editor never renders unstyled if it is mounted without the app's
  * tokens.css. `:where()` has zero specificity, so the app's own `:root` tokens always win.
- * Values copied from m1-app's tokens.css; that file is the source of truth.
+ * Values copied from m1-app's tokens.css; that file is the source of truth, and the block mirrors
+ * it in full (including tokens the editor does not use yet) so the two are easy to diff.
+ *
+ * Font: the host app loads 'Archivo Variable' (self-hosted, @fontsource-variable/archivo imported
+ * in apps/web/src/main.tsx on m1-app's branch). The editor does not load fonts itself; until that
+ * branch merges, and in the dev sandbox, text falls back to system-ui.
  */
 :where(:root) {
-  /* Colour: surfaces */
+  /*
+   * Colour: surfaces. The 3D viewer and 2D editor read some colours at runtime with
+   * getComputedStyle (paper, grid, rule, sheet, and the --fp-plan-* values) and hand them to
+   * Konva and Three.js: write colours as hex or rgb()/rgba() (var() references are fine, the
+   * browser resolves them), never oklch() or color-mix(), which those libraries cannot parse.
+   */
   --fp-color-paper: #f5f7f6; /* app background */
   --fp-color-sheet: #ffffff; /* panes, sidebar, inputs */
   --fp-color-sheet-sunken: #eef2f2; /* pane headers, toolbars, hover */
@@ -26,7 +36,9 @@
   --fp-color-primary-hover: #085a73;
   --fp-color-primary-wash: #e3f1f5;
   --fp-color-accent: #c2410c; /* safety orange: selected floor, Generate 3D */
+  --fp-color-accent-hover: #a3360a;
   --fp-color-accent-wash: #fdeee6;
+  --fp-color-on-primary: #ffffff; /* text on primary and accent fills */
   --fp-color-ok: #1f6b45;
   --fp-color-ok-wash: #e1f2e8;
   --fp-color-warn: #8a5a00;
@@ -43,7 +55,7 @@
   --fp-plan-image-opacity: 0.55;
 
   /* Type */
-  --fp-font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fp-font-sans: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --fp-text-xs: 12px;
   --fp-text-sm: 13px;
   --fp-text-md: 14px; /* default UI text */
@@ -138,11 +150,10 @@
 .pe-btn-primary {
   border-color: var(--fp-color-primary);
   background: var(--fp-color-primary);
-  color: var(--fp-color-sheet);
 }
 
 .pe-root .pe-btn-primary {
-  color: var(--fp-color-sheet);
+  color: var(--fp-color-on-primary);
 }
 
 .pe-btn-primary:hover:not(:disabled) {

@@ -2,6 +2,7 @@
  * Canvas colours. Konva cannot read CSS variables, so they are read once from the app's design
  * tokens (apps/web/src/styles/tokens.css, owned by m1-app) on the document root. The fallbacks
  * are the token values at the time of writing, so the canvas still looks right without them.
+ * The font itself is loaded by the host app (see editor.css); Konva falls back to system-ui.
  * Light theme only.
  */
 const TOKENS = {
@@ -20,7 +21,7 @@ const TOKENS = {
   selection: ['--fp-plan-selection', '#0a6e8c'],
   underlay: ['--fp-plan-underlay', 'rgba(82, 96, 107, 0.35)'],
   imageOpacity: ['--fp-plan-image-opacity', '0.55'],
-  font: ['--fp-font-sans', "'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif"],
+  font: ['--fp-font-sans', "'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif"],
 } as const;
 
 type TokenName = keyof typeof TOKENS;
