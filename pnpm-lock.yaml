@@ -306,6 +306,13 @@ importers:
       '@floorplan/plan-schema':
         specifier: workspace:*
         version: link:../plan-schema
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
 
   packages/plan-schema:
     dependencies:
