@@ -1,43 +1,201 @@
+/*
+ * House viewer overlay. Light theme only. Reads the app's colour variables when present
+ * (styles.css today, shared tokens later) and falls back to its own values.
+ */
 .house-viewer {
+  --hv-surface: var(--color-surface, #ffffff);
+  --hv-text: var(--color-text, #1f2933);
+  --hv-muted: #52606d;
+  --hv-border: var(--color-border, #d9e2ec);
+  --hv-accent: #1d5fa8;
+  --hv-accent-text: #ffffff;
+  --hv-warn-bg: #fff6e5;
+  --hv-warn-border: #f0c97a;
+  --hv-warn-text: #6b4400;
+  /* Same value as SCENE_COLORS.background (sceneColors.ts). */
+  --hv-canvas: #eef2f5;
+  --hv-radius: 8px;
+  --hv-target: 32px;
+
   position: relative;
   width: 100%;
   height: 100%;
   min-height: 240px;
+  color: var(--hv-text);
+  color-scheme: light;
 }
 
-.house-viewer-toolbar {
+.hv-toolbar {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  inset: 12px 12px auto;
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
 }
 
-.house-viewer-toolbar button {
+.hv-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--hv-border);
+  border-radius: calc(var(--hv-radius) + 4px);
+  background: color-mix(in srgb, var(--hv-surface) 92%, transparent);
+  box-shadow: 0 1px 2px rgb(31 41 51 / 8%);
+  pointer-events: auto;
+}
+
+.hv-cluster:empty {
+  display: none;
+}
+
+.hv-segmented {
+  display: inline-flex;
+  border-radius: var(--hv-radius);
+  background: var(--hv-canvas);
+  padding: 2px;
+}
+
+.hv-segment,
+.hv-icon-button {
+  min-height: var(--hv-target);
+  min-width: var(--hv-target);
+  border: 0;
+  border-radius: calc(var(--hv-radius) - 2px);
+  background: transparent;
+  color: var(--hv-muted);
   font: inherit;
   font-size: 13px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-border, #d9e2ec);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  color: var(--color-text, #1f2933);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.hv-segment {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.hv-segment:hover,
+.hv-icon-button:hover {
+  color: var(--hv-text);
+  background: rgb(31 41 51 / 6%);
+}
+
+.hv-segment[aria-pressed='true'] {
+  background: var(--hv-accent);
+  color: var(--hv-accent-text);
+}
+
+.hv-icon-button {
+  display: inline-grid;
+  place-items: center;
+}
+
+.hv-segment:focus-visible,
+.hv-icon-button:focus-visible,
+.hv-switch:has(input:focus-visible) {
+  outline: 2px solid var(--hv-accent);
+  outline-offset: 2px;
+}
+
+.hv-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hv-target);
+  padding: 0 10px 0 6px;
+  border-radius: var(--hv-radius);
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.house-viewer-toolbar button[aria-pressed='true'] {
-  background: var(--color-text, #1f2933);
-  color: var(--color-surface, #fff);
+.hv-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
 }
 
-.house-viewer-warnings {
+.hv-switch-track {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: #c3ccd5;
+  transition: background-color 150ms ease;
+}
+
+.hv-switch-track::after {
+  content: '';
   position: absolute;
-  left: 8px;
-  bottom: 8px;
-  margin: 0;
-  padding: 6px 10px;
-  list-style: none;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(31 41 51 / 25%);
+  transition: transform 150ms ease;
+}
+
+.hv-switch input:checked + .hv-switch-track {
+  background: var(--hv-accent);
+}
+
+.hv-switch input:checked + .hv-switch-track::after {
+  transform: translateX(12px);
+}
+
+.hv-notice {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: min(420px, calc(100% - 24px));
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--hv-warn-border);
+  border-radius: var(--hv-radius);
+  background: var(--hv-warn-bg);
+  color: var(--hv-warn-text);
   font-size: 13px;
-  border-radius: 6px;
-  background: var(--color-error-bg, #fde2e1);
-  color: var(--color-error-text, #8a1c1c);
+  line-height: 1.45;
+}
+
+.hv-notice-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.hv-notice-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.hv-notice ul {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (pointer: coarse) {
+  .house-viewer {
+    --hv-target: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-segment,
+  .hv-icon-button,
+  .hv-switch-track,
+  .hv-switch-track::after {
+    transition: none;
+  }
 }

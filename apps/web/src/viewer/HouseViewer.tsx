@@ -1,10 +1,11 @@
 import { buildHouse, disposeObject } from '@floorplan/geometry';
 import type { Project } from '@floorplan/plan-schema';
-import { OrbitControls } from '@react-three/drei';
+import { Grid, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type * as THREE from 'three';
-import { CANVAS_COLORS } from '../canvasColors';
+import * as THREE from 'three';
+import { SCENE_COLORS } from './sceneColors';
+import { CameraControls, FloorControls, RoofNotice } from './ViewerControls';
 import {
   applyViewMode,
   framing,
@@ -19,6 +20,10 @@ export interface HouseViewerProps {
   project: Project;
   mode: ViewMode;
   showRoof: boolean;
+  /** When given, the viewer shows its own floor picker (otherwise the parent owns `mode`). */
+  onModeChange?: (mode: ViewMode) => void;
+  /** When given, the viewer shows its own roof switch (otherwise the parent owns `showRoof`). */
+  onShowRoofChange?: (show: boolean) => void;
 }
 
 const FOV = 45;
@@ -26,9 +31,16 @@ const FOV = 45;
 /**
  * 3D view of the whole house, built by @floorplan/geometry (the same scene the GLB export uses).
  * Orbit with the left mouse button, pan with the right, zoom with the wheel. The parent chooses
- * the floor(s) and the roof; the top-down toggle lives here. Fills its parent.
+ * the floor(s) and the roof, and can let the viewer draw those controls by passing the change
+ * handlers. The 3D / Plan camera switch lives here. Fills its parent. Light theme only.
  */
-export function HouseViewer({ project, mode, showRoof }: HouseViewerProps) {
+export function HouseViewer({
+  project,
+  mode,
+  showRoof,
+  onModeChange,
+  onShowRoofChange,
+}: HouseViewerProps) {
   const house = useMemo(() => buildHouse(project), [project]);
   useEffect(() => () => disposeObject(house), [house]);
 
@@ -48,13 +60,29 @@ export function HouseViewer({ project, mode, showRoof }: HouseViewerProps) {
   const [topDown, setTopDown] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const warnings = useMemo(() => roofWarnings(house), [house]);
+  // Ground grid sits just under the lowest slab.
+  const groundY = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(house);
+    return box.isEmpty() ? 0 : box.min.y - 0.002;
+  }, [house]);
 
   return (
     <div className="house-viewer">
       <Canvas camera={{ fov: FOV, near: 0.1, far: 1000, position: [15, 12, 10] }}>
-        <color attach="background" args={[CANVAS_COLORS.background3d]} />
-        <hemisphereLight args={['#ffffff', '#8a8f95', 1.6]} />
-        <directionalLight position={[12, 20, 8]} intensity={1.6} />
+        <color attach="background" args={[SCENE_COLORS.background]} />
+        <hemisphereLight args={[SCENE_COLORS.skyLight, SCENE_COLORS.groundLight, 1.7]} />
+        <directionalLight position={[12, 20, 8]} intensity={1.5} />
+        <directionalLight position={[-10, 8, -12]} intensity={0.35} />
+        <Grid
+          position={[0, groundY, 0]}
+          infiniteGrid
+          cellSize={1}
+          sectionSize={5}
+          cellColor={SCENE_COLORS.gridCell}
+          sectionColor={SCENE_COLORS.gridSection}
+          fadeDistance={80}
+          fadeStrength={1.5}
+        />
         <primitive object={house} />
         <CameraRig
           house={house}
@@ -62,21 +90,21 @@ export function HouseViewer({ project, mode, showRoof }: HouseViewerProps) {
           topDown={topDown}
         />
       </Canvas>
-      <div className="house-viewer-toolbar">
-        <button type="button" aria-pressed={topDown} onClick={() => setTopDown((t) => !t)}>
-          Top-down
-        </button>
-        <button type="button" onClick={() => setResetCount((n) => n + 1)}>
-          Reset view
-        </button>
+      <div className="hv-toolbar">
+        <FloorControls
+          project={project}
+          mode={viewMode}
+          showRoof={showRoof}
+          onModeChange={onModeChange}
+          onShowRoofChange={onShowRoofChange}
+        />
+        <CameraControls
+          topDown={topDown}
+          onTopDownChange={setTopDown}
+          onReset={() => setResetCount((n) => n + 1)}
+        />
       </div>
-      {roofOnScreen && warnings.length > 0 && (
-        <ul className="house-viewer-warnings" role="status">
-          {warnings.map((w, i) => (
-            <li key={i}>Roof: {w.message}</li>
-          ))}
-        </ul>
-      )}
+      <RoofNotice messages={roofOnScreen ? warnings.map((w) => w.message) : []} />
     </div>
   );
 }

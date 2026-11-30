@@ -1,11 +1,11 @@
 ---
-diff_hash: 386e0c21600fcc44c74993d48f5670785dfd6078649dd71a8091a2262095d53f
-reviewed_at: 2026-11-27T14:53:58Z
+diff_hash: 419b8195f767198f821385bd20903cd220e2f3a9f14cbf5807c880c2c2fb9aae
+reviewed_at: 2026-11-30T09:00:09Z
 ---
 
 ## Summary
 
-Stack: React (Vite + react-three-fiber). Adds `roofWarnings()` in `viewMode.ts`, which reads the `warnings` array that `buildHouse` stores on the Roof node's `userData`, and shows those warnings in a status banner over the 3D viewer, with a unit test and CSS. The data flow matches `packages/geometry/src/house.ts:136`, the CSS uses the existing theme variables, and the `viewMode` tests pass (5/5). Two medium findings: the banner can show while the roof is hidden, and list keys can collide.
+Restyles the house viewer for the light theme. Adds `ViewerControls.tsx` (floor picker, roof switch, 3D/Plan camera switch, reset button, roof notice), `sceneColors.ts` for the canvas palette, a ground grid, a second fill light and a new material palette in `@floorplan/geometry`. `HouseViewer` can now draw the floor and roof controls itself when the parent passes `onModeChange` / `onShowRoofChange`; the demo harness uses that. Stack: React (Vite, TypeScript). Typecheck passes, web tests 7/7, geometry tests 56/56. No correctness or security issues found; two low-severity notes.
 
 ## Findings
 
@@ -13,21 +13,24 @@ Stack: React (Vite + react-three-fiber). Adds `roofWarnings()` in `viewMode.ts`,
 
 ### High (0)
 
-### Medium (2)
-- **apps/web/src/viewer/HouseViewer.tsx:58** — The banner's visibility depends only on `showRoof`, but `applyViewMode` hides the roof whenever a floor other than the top floor is selected. With "Show roof" on and a lower floor selected, the banner says "Roof: ..." about a roof that is not on screen. *(consistency)*
-  - status: fixed
-  - dev_reasoning: Banner now uses isRoofVisible(project, mode, showRoof), the same rule applyViewMode uses, so it only shows when the roof is on screen. Test added.
-  - ai_reasoning: Use the same `roofVisible` rule (`showRoof && (mode === 'all' || selected floor is the top floor)`). One way is a small `isRoofVisible(project, mode, showRoof)` helper in `viewMode.ts` that both `applyViewMode` and the banner call, so the two rules cannot drift apart.
-- **apps/web/src/viewer/HouseViewer.tsx:61** — `key={w.code}` assumes each warning code appears once. The `RoofWarning` contract (`packages/geometry/src/roofStub.ts:21`) does not promise this, and the real m1-roof builder could report the same code more than once (for example per roof section). Repeated codes give duplicate React keys, which log warnings and can drop or mix up list items. *(correctness)*
-  - status: fixed
-  - dev_reasoning: Keys are the list index now; warnings are a static list per build, never reordered.
-  - ai_reasoning: The list is static per house, so `key={`${w.code}-${i}`}` (with the index) is safe. Another option is to make code uniqueness part of the `RoofWarning` contract and test it.
+### Medium (0)
 
-### Low (0)
+### Low (2)
+- **apps/web/src/viewer/ViewerControls.tsx:64**: The fallback label for an unnamed floor is `Floor ${f.index}`. Floor indexes are 0-based (plan-schema requires a floor with index 0), so an unnamed ground floor shows as "Floor 0". *(correctness/ux)*
+  - status: fixed
+  - dev_reasoning: Unnamed floor 0 now reads 'Ground floor'; others 'Floor N' (matching the Floor_N node numbering).
+  - ai_reasoning: Only shows when a floor name is blank. Use `Ground floor` for index 0 and `Floor ${f.index}` above it, or `Floor ${f.index + 1}`, whichever matches the naming the editor uses.
+- **apps/web/src/viewer/sceneColors.ts:7**: The viewer background `#eef2f5` is now defined in three places: `SCENE_COLORS.background`, `CANVAS_COLORS.background3d` (apps/web/src/canvasColors.ts:6, still used by HouseCanvas3D) and hard-coded in `.hv-segmented` (viewer.css:56). *(maintainability)*
+  - status: fixed
+  - dev_reasoning: SCENE_COLORS.background now comes from CANVAS_COLORS.background3d; viewer.css uses one --hv-canvas variable with a comment tying it to sceneColors.ts.
+  - ai_reasoning: Changing the palette means editing three files. Have one source of truth (for example, give the CSS a `--hv-canvas` variable alongside the other `--hv-*` tokens, and point one TS constant at the other), or add a comment saying they must stay in sync.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deleted previous review; not reviewed)
+- .code-reviews/brainx-review.md (deleted previous review, not code)
 - apps/web/src/viewer/HouseViewer.tsx
-- apps/web/src/viewer/viewMode.test.ts
-- apps/web/src/viewer/viewMode.ts
+- apps/web/src/viewer/ViewerControls.tsx
+- apps/web/src/viewer/demo/Demo.tsx
+- apps/web/src/viewer/demo/demo.css
+- apps/web/src/viewer/sceneColors.ts
 - apps/web/src/viewer/viewer.css
+- packages/geometry/src/materials.ts
