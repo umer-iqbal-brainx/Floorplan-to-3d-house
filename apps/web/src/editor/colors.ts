@@ -2,7 +2,8 @@
  * Canvas colours. Konva cannot read CSS variables, so they are read once from the app's design
  * tokens (apps/web/src/styles/tokens.css, owned by m1-app) on the document root. The fallbacks
  * are the token values at the time of writing, so the canvas still looks right without them.
- * The font itself is loaded by the host app (see editor.css); Konva falls back to system-ui.
+ * The font itself is loaded by the host app (apps/web/src/main.tsx imports Archivo); Konva
+ * falls back to system-ui.
  * Light theme only.
  */
 const TOKENS = {
