@@ -11,7 +11,7 @@ describe('readSceneColors', () => {
 
   it('uses token values Three.js can parse and ignores the rest', () => {
     const tokens: Record<string, string> = {
-      '--fp-color-paper': ' #fafafa ',
+      '--fp-color-sheet': ' #fafafa ',
       '--fp-color-grid': 'oklch(0.9 0.01 200)',
       '--fp-color-rule': 'rgb(200, 210, 215)',
       '--fp-color-rule-strong': 'var(--x)',

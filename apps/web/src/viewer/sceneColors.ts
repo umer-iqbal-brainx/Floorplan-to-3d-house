@@ -14,9 +14,9 @@ export interface SceneColors {
 }
 
 const FALLBACK: SceneColors = {
-  // Paper, not sheet: the floating toolbars are sheet-white and need to stand off the canvas.
+  // Sheet white to match the app's surfaces; toolbars stand off it with --fp-shadow-popover.
   // Until the tokens load, use the app's 3D canvas colour so every 3D view matches.
-  background: CANVAS_COLORS.background3d, // then --fp-color-paper
+  background: CANVAS_COLORS.background3d, // then --fp-color-sheet
   gridCell: '#e4eaec', // --fp-color-grid
   gridSection: '#d3dcdf', // --fp-color-rule
   skyLight: '#ffffff',
@@ -24,7 +24,7 @@ const FALLBACK: SceneColors = {
 };
 
 const TOKENS: Partial<Record<keyof SceneColors, string>> = {
-  background: '--fp-color-paper',
+  background: '--fp-color-sheet',
   gridCell: '--fp-color-grid',
   gridSection: '--fp-color-rule',
   groundLight: '--fp-color-rule-strong',
