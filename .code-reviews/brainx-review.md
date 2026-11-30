@@ -1,13 +1,11 @@
 ---
-diff_hash: 27000a0f3fe543263d1532a46a8a1c32f1e47afbf38a9f520898096885ce469b
-reviewed_at: 2026-11-30T09:02:22Z
+diff_hash: c74ec4ac79c2ed78f28244851b651ec1401e963b26c72687cde8562c9b2a0b58
+reviewed_at: 2026-11-30T09:07:15Z
 ---
 
 ## Summary
 
-Web UI redesign (light theme). New design tokens in `styles/tokens.css` imported by a reworked `styles.css`; Archivo loaded from Google Fonts in `index.html`. App header gets a brand mark, an "All projects" link and a `role="status"` health label. Project list gets a heading, empty state, `Intl.DateTimeFormat` dates and accessible delete labels. The workspace sidebar is split into sections: the floor switcher becomes a `SectionStack` (building-section style slabs with level marks, helpers in `sectionLevels.ts` with unit tests), the plan upload becomes a drag-and-drop zone sharing one `uploadFile` path with the file input, and the 3D toolbar uses a segmented control. The roof type change now sends a partial `roof` patch, which `useProject.updateProject` merges with the latest roof before sending, so the API still receives a full `RoofSchema`.
-
-Stack: monorepo with no root marker; only `apps/web` changed, so `react.md` was applied. The previous `brainx-review.md` belonged to the already committed M1-A change (c8fed40) and is staged for deletion, so this was handled as a fresh review. No API changes in this diff, so no cross-app contract risk. Not raised on purpose: hash routing and no Redux (existing project choices); the `!important` in the reduced-motion block (standard, justified).
+Stack: React (apps/web). Small token change in `apps/web/src/styles/tokens.css`: `--fp-plan-wall` and `--fp-plan-selection` switch from `var()` references to literal hex values (identical to `--fp-color-ink` #1a2733 and `--fp-color-primary` #0a6e8c, so no visual change), and a comment documents that runtime-read colours must stay plain hex/rgb. The staged deletion of the previous `.code-reviews/brainx-review.md` is pipeline housekeeping and replaced by this file. No correctness or security issues; one low-severity maintainability note.
 
 ## Findings
 
@@ -17,28 +15,12 @@ Stack: monorepo with no root marker; only `apps/web` changed, so `react.md` was 
 
 ### Medium (0)
 
-### Low (3)
-- **apps/web/src/projects/ProjectWorkspace.tsx:240** — `onDragLeave` clears `dragOver` whenever the pointer moves over a child of the drop zone (the thumbnail `img`, the `span`s), because `dragleave` fires on the label as the pointer enters a child. The highlight flickers off while a file is still being dragged over the zone. *(correctness)*
+### Low (1)
+- **apps/web/src/styles/tokens.css:12** — The new comment says the 3D viewer and 2D editor read these colours via `getComputedStyle`, but no code in `apps/web/src` calls `getComputedStyle`/`getPropertyValue` yet, and browsers do substitute `var()` references when computing a custom property's value, so the "never var() chains" rule is stricter than needed. The cost is that `--fp-plan-wall` and `--fp-plan-selection` now duplicate the ink/primary hex values and can silently drift if the palette changes. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Ignore leaves into descendants, e.g. `onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}`. Cosmetic only; drop still works.
-- **apps/web/index.html:12** — The UI font is fetched from `fonts.googleapis.com` / `fonts.gstatic.com`. The app is meant to run locally in Docker; every page load sends the user's IP to Google, and offline or firewalled setups fall back to the system font. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Self-host Archivo (e.g. `@fontsource-variable/archivo` or a woff2 in `public/`) and drop the external links. Fallback stack is already in `--fp-font-sans`, so nothing breaks today.
-- **apps/web/src/styles.css:107** — `.btn-accent:hover` uses a hardcoded `#a3360a`, and `#fff` is hardcoded for on-primary/on-accent text (lines 93, 103, 667), while every other color in the file comes from `tokens.css` (which already has `--fp-color-primary-hover` for the primary button). *(consistency)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Add `--fp-color-accent-hover` and an `--fp-color-on-primary` (white) token in `tokens.css` and use them here.
+  - ai_reasoning: The literal values match today, so nothing breaks. Fix by either rewording the comment to describe the intended (future) runtime readers and keeping the duplication on purpose, or by keeping `var()` for the two plan tokens and banning only `oklch()`/`color-mix()` (which stay unresolved in unregistered custom properties). If the duplication stays, the `/* = --fp-color-... */` notes are a reasonable guard.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deletion of previous review; not reviewed)
-- apps/web/index.html
-- apps/web/src/App.tsx
-- apps/web/src/projects/ProjectList.tsx
-- apps/web/src/projects/ProjectWorkspace.tsx
-- apps/web/src/projects/SectionStack.tsx
-- apps/web/src/projects/sectionLevels.test.ts
-- apps/web/src/projects/sectionLevels.ts
-- apps/web/src/styles.css
 - apps/web/src/styles/tokens.css
+- .code-reviews/brainx-review.md (deleted; previous review file, skipped)

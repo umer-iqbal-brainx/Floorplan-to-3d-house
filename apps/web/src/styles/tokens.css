@@ -9,7 +9,12 @@
 :root {
   color-scheme: light;
 
-  /* Colour: surfaces */
+  /*
+   * Colour: surfaces. The 3D viewer and 2D editor read some colours at runtime with
+   * getComputedStyle (paper, grid, rule, sheet, and the --fp-plan-* values) and hand them to
+   * Konva and Three.js: write colours as hex or rgb()/rgba() (var() references are fine, the
+   * browser resolves them), never oklch() or color-mix(), which those libraries cannot parse.
+   */
   --fp-color-paper: #f5f7f6; /* app background */
   --fp-color-sheet: #ffffff; /* panes, sidebar, inputs */
   --fp-color-sheet-sunken: #eef2f2; /* pane headers, toolbars, hover */
