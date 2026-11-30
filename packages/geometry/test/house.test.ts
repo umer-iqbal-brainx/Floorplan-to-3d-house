@@ -150,6 +150,23 @@ describe('buildHouse on the two-floor fixture', () => {
     expect(byName(h, 'Roof').userData.warnings).toHaveLength(1);
   });
 
+  it('gives openings to the smallest room when a loose room overlaps', () => {
+    const p = twoFloorFixture();
+    p.floors[0]!.plan.rooms.unshift({
+      id: 'r-loose',
+      label: 'Old ground',
+      polygon: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 8 },
+        { x: 0, y: 8 },
+      ],
+    });
+    const h = buildHouse(p);
+    expect(byName(h, 'Door_Kitchen_01').parent!.name).toBe('Room_Kitchen');
+    expect(byName(h, 'Room_OldGround').children.map((c) => c.name)).toEqual(['Floor_OldGround']);
+  });
+
   it('applies the floor offset', () => {
     const p: Project = twoFloorFixture();
     p.floors[1]!.offset = { x: 1, y: 2 };

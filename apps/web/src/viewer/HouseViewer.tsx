@@ -4,7 +4,7 @@ import { Grid, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { SCENE_COLORS } from './sceneColors';
+import { readSceneColors } from './sceneColors';
 import { CameraControls, FloorControls, RoofNotice } from './ViewerControls';
 import {
   applyViewMode,
@@ -60,6 +60,7 @@ export function HouseViewer({
   const [topDown, setTopDown] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const warnings = useMemo(() => roofWarnings(house), [house]);
+  const colors = useMemo(() => readSceneColors(), []);
   // Ground grid sits just under the lowest slab.
   const groundY = useMemo(() => {
     const box = new THREE.Box3().setFromObject(house);
@@ -69,8 +70,8 @@ export function HouseViewer({
   return (
     <div className="house-viewer">
       <Canvas camera={{ fov: FOV, near: 0.1, far: 1000, position: [15, 12, 10] }}>
-        <color attach="background" args={[SCENE_COLORS.background]} />
-        <hemisphereLight args={[SCENE_COLORS.skyLight, SCENE_COLORS.groundLight, 1.7]} />
+        <color attach="background" args={[colors.background]} />
+        <hemisphereLight args={[colors.skyLight, colors.groundLight, 1.7]} />
         <directionalLight position={[12, 20, 8]} intensity={1.5} />
         <directionalLight position={[-10, 8, -12]} intensity={0.35} />
         <Grid
@@ -78,8 +79,8 @@ export function HouseViewer({
           infiniteGrid
           cellSize={1}
           sectionSize={5}
-          cellColor={SCENE_COLORS.gridCell}
-          sectionColor={SCENE_COLORS.gridSection}
+          cellColor={colors.gridCell}
+          sectionColor={colors.gridSection}
           fadeDistance={80}
           fadeStrength={1.5}
         />

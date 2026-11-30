@@ -5,7 +5,7 @@ import { TriangleSoup, makeGroup, makeMesh } from './mesh.js';
 import { labelToken, NameRegistry } from './names.js';
 import { doorLeaves, hasLeaf, swingNormal, windowPane } from './openings.js';
 import { floorOutline } from './outline.js';
-import { add, leftNormal, offsetPolygon, pointInPolygon, scale } from './polygon.js';
+import { add, leftNormal, offsetPolygon, pointInPolygon, scale, signedArea } from './polygon.js';
 import { buildFlatRoof, type BuildRoofFn } from './roofStub.js';
 import { findRoomPolygons } from './rooms.js';
 import { stairSoup } from './stairs.js';
@@ -261,7 +261,12 @@ function buildFloor(
     }
     return { group: unassigned, token: `Floor${floor.index}`, polygon: [] };
   };
-  const roomAt = (p: Point) => slots.find((s) => pointInPolygon(p, s.polygon));
+  // The editor may keep "loose" rooms the walls no longer enclose, so rooms can overlap; the
+  // smallest room containing the point is the most specific one.
+  const roomAt = (p: Point) =>
+    slots
+      .filter((s) => pointInPolygon(p, s.polygon))
+      .sort((a, b) => Math.abs(signedArea(a.polygon)) - Math.abs(signedArea(b.polygon)))[0];
 
   // Openings: doors go to the room on their swing side, windows to whichever side is a room.
   for (const w of walls) {
