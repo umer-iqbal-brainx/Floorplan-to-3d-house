@@ -12,7 +12,7 @@
   --hv-accent: var(--fp-color-primary, #0a6e8c);
   --hv-accent-hover: var(--fp-color-primary-hover, #085a73);
   --hv-accent-wash: var(--fp-color-primary-wash, #e3f1f5);
-  --hv-accent-text: var(--fp-color-sheet, #ffffff);
+  --hv-accent-text: var(--fp-color-on-primary, #ffffff);
   --hv-warn-bg: var(--fp-color-warn-wash, #fdf2d8);
   --hv-warn-text: var(--fp-color-warn, #8a5a00);
   --hv-radius: var(--fp-radius-md, 8px);
