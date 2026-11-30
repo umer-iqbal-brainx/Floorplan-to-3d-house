@@ -47,7 +47,13 @@ describe('buildHouse on the two-floor fixture', () => {
       'Window_Kitchen_01',
       'Door_Kitchen_01',
     ]);
-    expect(byName(h, 'Roof').children.map((c) => c.name)).toEqual(['Roof_01']);
+    // Fixture roof is a gable: roof planes plus the vertical gable ends.
+    expect(byName(h, 'Roof').children.map((c) => c.name)).toEqual(['Roof_Surface', 'Roof_Gables']);
+    // The top floor's flat ceiling is replaced by the sloped ceiling under the roof.
+    const top = byName(h, 'Structure_1').children.map((c) => c.name);
+    expect(top).toContain('Ceiling_Roof_01');
+    expect(top).not.toContain('Ceiling_1');
+    expect(byName(h, 'Roof').userData.warnings).toEqual([]);
     // The stair is stored on both floors but built once.
     expect(meshes(h).filter((m) => m.userData.role === 'stairs')).toHaveLength(1);
   });
@@ -91,6 +97,17 @@ describe('buildHouse on the two-floor fixture', () => {
     expect(hits(h, new THREE.Vector3(-2, 1.5, -4), x, 'Window')).toEqual(['Window_LivingRoom_01']);
   });
 
+  it('closes the gable ends when seen from inside the top floor', () => {
+    const gables = byName(house(), 'Roof_Gables') as THREE.Mesh;
+    expect((gables.material as THREE.Material).side).toBe(THREE.DoubleSide);
+  });
+
+  it('builds no ceilings at all, sloped or flat, when ceilings are off', () => {
+    const h = buildHouse(twoFloorFixture(), { ceilings: false });
+    expect(meshes(h).filter((m) => m.userData.role === 'ceiling')).toEqual([]);
+    expect(byName(h, 'Roof').children.length).toBeGreaterThan(0);
+  });
+
   it('cuts the stairwell out of the upper slab and the lower ceiling only', () => {
     const h = house();
     const down = new THREE.Vector3(0, -1, 0);
@@ -98,8 +115,11 @@ describe('buildHouse on the two-floor fixture', () => {
     const elsewhere = new THREE.Vector3(3, 10, -4);
     expect(hits(h, overStairs, down, 'Slab_1')).toEqual([]);
     expect(hits(h, overStairs, down, 'Ceiling_0')).toEqual([]);
-    // Raycasts see front faces only, so a solid plate reports its top face once.
-    expect(hits(h, overStairs, down, 'Ceiling_1')).toHaveLength(1);
+    // The upper ceiling keeps no stairwell hole. With a roof it is replaced by the sloped
+    // ceiling, so check the flat one on a roofless build. Raycasts see front faces only, so a
+    // solid plate reports its top face once.
+    const roofless = buildHouse(twoFloorFixture(), { roof: false });
+    expect(hits(roofless, overStairs, down, 'Ceiling_1')).toHaveLength(1);
     expect(hits(h, elsewhere, down, 'Slab_1')).toHaveLength(1);
     expect(hits(h, elsewhere, down, 'Ceiling_0')).toHaveLength(1);
   });

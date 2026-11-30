@@ -1,4 +1,4 @@
-import { buildHouse, twoFloorFixture } from '@floorplan/geometry';
+import { buildHouse, twoFloorFixture, type RoofWarning } from '@floorplan/geometry';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { applyViewMode, framing, isRoofVisible, roofWarnings, visibleBounds } from './viewMode';
@@ -14,7 +14,7 @@ describe('applyViewMode', () => {
   it('all floors with the roof shows everything', () => {
     const { project, house } = setup();
     applyViewMode(house, project, 'all', true);
-    for (const n of ['Floor_0', 'Floor_1', 'Roof', 'Ceiling_1'])
+    for (const n of ['Floor_0', 'Floor_1', 'Roof', 'Ceiling_0', 'Ceiling_Roof_01'])
       expect(visible(house, n)).toBe(true);
   });
 
@@ -23,6 +23,7 @@ describe('applyViewMode', () => {
     applyViewMode(house, project, 'all', false);
     expect(visible(house, 'Roof')).toBe(false);
     expect(visible(house, 'Ceiling_0')).toBe(false);
+    expect(visible(house, 'Ceiling_Roof_01')).toBe(false);
     expect(visible(house, 'Floor_1')).toBe(true);
   });
 
@@ -43,7 +44,8 @@ describe('applyViewMode', () => {
     expect(visibleBounds(house).max.y).toBeCloseTo(2.8);
     applyViewMode(house, project, 'all', true);
     const box = visibleBounds(house);
-    expect(box.max.y).toBeCloseTo(5.6);
+    // Gable ridge of the fixture (pitch 30, overhang 0.4).
+    expect(box.max.y).toBeCloseTo(7.796, 2);
     const top = framing(box, 45, true);
     expect(top.position.x).toBeCloseTo(top.target.x);
     expect(top.position.y).toBeGreaterThan(box.max.y);
@@ -52,7 +54,7 @@ describe('applyViewMode', () => {
 
 describe('roofWarnings', () => {
   it('reads the warnings the roof builder returned', () => {
-    const warning = { code: 'skeleton-failed', message: 'built flat' };
+    const warning: RoofWarning = { code: 'skeleton-failed', message: 'built flat' };
     const house = buildHouse(twoFloorFixture(), {
       buildRoof: () => ({ roof: new THREE.Group(), warnings: [warning] }),
     });

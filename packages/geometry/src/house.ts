@@ -6,7 +6,9 @@ import { labelToken, NameRegistry } from './names.js';
 import { doorLeaves, hasLeaf, swingNormal, windowPane } from './openings.js';
 import { floorOutline } from './outline.js';
 import { add, leftNormal, offsetPolygon, pointInPolygon, scale, signedArea } from './polygon.js';
-import { buildFlatRoof, type BuildRoofFn } from './roofStub.js';
+import { disposeObject } from './dispose.js';
+import { buildRoof } from './roof/index.js';
+import type { BuildRoofFn } from './roofStub.js';
 import { findRoomPolygons } from './rooms.js';
 import { stairSoup } from './stairs.js';
 import {
@@ -18,11 +20,11 @@ import {
 } from './walls.js';
 
 export interface BuildHouseOptions {
-  /** Flat ceilings per floor (default true). floor3d-card exports may want them off. */
+  /** Ceilings per floor, including the sloped ceiling under a hip or gable roof (default true). floor3d-card exports may want them off. */
   ceilings?: boolean;
   /** Build the roof into the `Roof` slot (default true). The empty slot is always there. */
   roof?: boolean;
-  /** Roof builder; defaults to a flat stand-in until m1-roof's `buildRoof` is wired in. */
+  /** Roof builder; defaults to `buildRoof` (flat, hip or gable on any outline). */
   buildRoof?: BuildRoofFn;
   /** Endpoints closer than this are one junction, metres (default 0.001). */
   epsM?: number;
@@ -57,7 +59,8 @@ interface StairJob {
  * Plan JSON -> Three.js scene, the hierarchy of docs/plan.md section 4:
  *
  * House > Floor_N > Structure_N (walls, Slab_N, Ceiling_N), Room_X (Floor_X, doors, windows,
- * devices), Stairs_A_B; House > Roof.
+ * devices), Stairs_A_B; House > Roof. Under a hip or gable roof the top floor has a sloped
+ * Ceiling_Roof_NN in place of its flat Ceiling_N.
  *
  * Every mesh has an identity transform with world-space vertices (floor3d-card rule 1) and one
  * material. Node names are unique across the house. Plan coordinates are per floor; the floor's
@@ -127,14 +130,17 @@ export function buildHouse(project: Project, opts: BuildHouseOptions = {}): THRE
   const top = floors[floors.length - 1];
   const topOutline = top ? outlines.get(top.id) : null;
   if ((opts.roof ?? true) && top && topOutline) {
-    const built = (opts.buildRoof ?? buildFlatRoof)(
+    const built = (opts.buildRoof ?? buildRoof)(
       topOutline,
       project.roof,
       top.elevationM + top.heightM,
     );
     adopt(built.roof, roofSlot, names, 'roof');
     roofSlot.userData.warnings = built.warnings ?? [];
-    if (built.ceiling) {
+    if (built.ceiling && !(opts.ceilings ?? true)) {
+      // Ceilings are off (e.g. a floor3d-card export): drop the sloped one too.
+      disposeObject(built.ceiling);
+    } else if (built.ceiling) {
       const structure = floorGroups
         .get(top.id)
         ?.children.find((c) => c.userData.role === 'structure');

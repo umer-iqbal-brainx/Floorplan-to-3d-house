@@ -146,7 +146,8 @@ function build(
     gableMinH: top,
   });
   roof.add(mesh('Roof_Surface', geo.surface, ROOF_COLOR, THREE.DoubleSide));
-  if (geo.gables) roof.add(mesh('Roof_Gables', geo.gables, GABLE_COLOR));
+  // DoubleSide so the gable triangles also close the attic when seen from inside the top floor.
+  if (geo.gables) roof.add(mesh('Roof_Gables', geo.gables, GABLE_COLOR, THREE.DoubleSide));
 
   // Sloped ceiling: the same planes over the wall outline, shifted down a little.
   let ceiling: THREE.Group | undefined;

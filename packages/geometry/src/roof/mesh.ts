@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PALETTE, SURFACE } from '../materials.js';
 import type { Skeleton } from './skeleton.js';
 import type { P2 } from './types.js';
 
@@ -9,10 +10,11 @@ interface P3 {
   h: number;
 }
 
-export const ROOF_COLOR = 0x8a4b3a;
-export const GABLE_COLOR = 0xd8d2c8;
-export const SLAB_COLOR = 0x9b9b9b;
-export const CEILING_COLOR = 0xf2f0ec;
+// The house palette (materials.ts), so the roof and top floor match the floors below.
+export const ROOF_COLOR = PALETTE.roof;
+export const GABLE_COLOR = PALETTE.wallExterior;
+export const SLAB_COLOR = PALETTE.slab;
+export const CEILING_COLOR = PALETTE.ceiling;
 
 /** Plan (x, y, h) to world (x, Y = h, z = -y). A proper rotation, so winding is preserved. */
 function pushWorld(out: number[], p: P3) {
@@ -32,7 +34,7 @@ export function mesh(
   color: number,
   side: THREE.Side = THREE.FrontSide,
 ): THREE.Mesh {
-  const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, side }));
+  const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, side, ...SURFACE }));
   m.name = name;
   return m;
 }

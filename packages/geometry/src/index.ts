@@ -11,6 +11,12 @@ export { type DoorCardInfo, DOOR_LEAF_THICKNESS_M } from './openings.js';
 export { floorOutline } from './outline.js';
 export { findRoomPolygons, type FindRoomsOptions } from './rooms.js';
 export { buildFlatRoof, type BuildRoofFn, type RoofWarning } from './roofStub.js';
+export {
+  buildRoof,
+  type RoofResult,
+  type RoofSettings,
+  type RoofWarningCode,
+} from './roof/index.js';
 export { labelToken, cardSafe } from './names.js';
 export { twoFloorFixture } from './fixtures.js';
 export { disposeObject } from './dispose.js';
