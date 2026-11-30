@@ -1,6 +1,7 @@
 import { buildHouse, twoFloorFixture } from '@floorplan/geometry';
 import { describe, expect, it } from 'vitest';
-import { applyViewMode, framing, visibleBounds } from './viewMode';
+import * as THREE from 'three';
+import { applyViewMode, framing, isRoofVisible, roofWarnings, visibleBounds } from './viewMode';
 
 const setup = () => {
   const project = twoFloorFixture();
@@ -46,5 +47,26 @@ describe('applyViewMode', () => {
     const top = framing(box, 45, true);
     expect(top.position.x).toBeCloseTo(top.target.x);
     expect(top.position.y).toBeGreaterThan(box.max.y);
+  });
+});
+
+describe('roofWarnings', () => {
+  it('reads the warnings the roof builder returned', () => {
+    const warning = { code: 'skeleton-failed', message: 'built flat' };
+    const house = buildHouse(twoFloorFixture(), {
+      buildRoof: () => ({ roof: new THREE.Group(), warnings: [warning] }),
+    });
+    expect(roofWarnings(house)).toEqual([warning]);
+    expect(roofWarnings(buildHouse(twoFloorFixture()))).toEqual([]);
+  });
+});
+
+describe('isRoofVisible', () => {
+  it('is off for a lower floor even when the roof toggle is on', () => {
+    const p = twoFloorFixture();
+    expect(isRoofVisible(p, 'all', true)).toBe(true);
+    expect(isRoofVisible(p, { floorId: 'f0' }, true)).toBe(false);
+    expect(isRoofVisible(p, { floorId: 'f1' }, true)).toBe(true);
+    expect(isRoofVisible(p, 'all', false)).toBe(false);
   });
 });

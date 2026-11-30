@@ -5,7 +5,14 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { CANVAS_COLORS } from '../canvasColors';
-import { applyViewMode, framing, visibleBounds, type ViewMode } from './viewMode';
+import {
+  applyViewMode,
+  framing,
+  isRoofVisible,
+  roofWarnings,
+  visibleBounds,
+  type ViewMode,
+} from './viewMode';
 import './viewer.css';
 
 export interface HouseViewerProps {
@@ -26,12 +33,21 @@ export function HouseViewer({ project, mode, showRoof }: HouseViewerProps) {
   useEffect(() => () => disposeObject(house), [house]);
 
   const floorKey = mode === 'all' ? 'all' : mode.floorId;
+  const viewMode: ViewMode = useMemo(
+    () => (floorKey === 'all' ? 'all' : { floorId: floorKey }),
+    [floorKey],
+  );
   useLayoutEffect(() => {
-    applyViewMode(house, project, floorKey === 'all' ? 'all' : { floorId: floorKey }, showRoof);
-  }, [house, project, floorKey, showRoof]);
+    applyViewMode(house, project, viewMode, showRoof);
+  }, [house, project, viewMode, showRoof]);
+  const roofOnScreen = isRoofVisible(project, viewMode, showRoof);
+  // The project changes on every edit (live preview), so the camera only re-frames when another
+  // project is opened, the first walls appear, the floor changes or the user asks for it.
+  const hasWalls = project.floors.some((f) => f.plan.walls.length > 0);
 
   const [topDown, setTopDown] = useState(false);
   const [resetCount, setResetCount] = useState(0);
+  const warnings = useMemo(() => roofWarnings(house), [house]);
 
   return (
     <div className="house-viewer">
@@ -42,7 +58,7 @@ export function HouseViewer({ project, mode, showRoof }: HouseViewerProps) {
         <primitive object={house} />
         <CameraRig
           house={house}
-          fitKey={`${house.uuid}|${floorKey}|${resetCount}`}
+          fitKey={`${project.id}|${hasWalls}|${floorKey}|${resetCount}`}
           topDown={topDown}
         />
       </Canvas>
@@ -54,6 +70,13 @@ export function HouseViewer({ project, mode, showRoof }: HouseViewerProps) {
           Reset view
         </button>
       </div>
+      {roofOnScreen && warnings.length > 0 && (
+        <ul className="house-viewer-warnings" role="status">
+          {warnings.map((w, i) => (
+            <li key={i}>Roof: {w.message}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -70,14 +93,19 @@ function CameraRig({
 }) {
   const camera = useThree((s) => s.camera);
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
+  // Latest house, read when re-framing; a rebuilt house alone does not move the camera.
+  const houseRef = useRef(house);
+  useLayoutEffect(() => {
+    houseRef.current = house;
+  }, [house]);
 
   useEffect(() => {
-    const { position, target } = framing(visibleBounds(house), FOV, topDown);
+    const { position, target } = framing(visibleBounds(houseRef.current), FOV, topDown);
     camera.position.copy(position);
     camera.lookAt(target);
     controls.current?.target.copy(target);
     controls.current?.update();
-  }, [house, camera, fitKey, topDown]);
+  }, [camera, fitKey, topDown]);
 
   return (
     <OrbitControls
