@@ -1,9 +1,9 @@
 import 'reflect-metadata';
-import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { configureApp } from '../src/app.setup.js';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { APP_OPTIONS, configureApp } from '../src/app.setup.js';
 import { APP_CONFIG, loadConfig } from '../src/config.js';
 import { ConfigModule } from '../src/config.module.js';
 import { HealthModule } from '../src/health/health.module.js';
@@ -12,7 +12,7 @@ import { StorageModule } from '../src/storage/storage.module.js';
 
 // Boots the real module graph (minus TypeORM) so DI wiring mistakes fail here, not in Docker.
 describe('GET /api/health', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let bucketOk = true;
   let dbOk = true;
 
@@ -47,7 +47,10 @@ describe('GET /api/health', () => {
         },
       })
       .compile();
-    app = moduleRef.createNestApplication({ logger: false });
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      ...APP_OPTIONS,
+      logger: false,
+    });
     configureApp(app);
     await app.listen(0, '127.0.0.1');
   });

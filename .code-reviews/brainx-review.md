@@ -1,13 +1,11 @@
 ---
-diff_hash: df8b1e59fb03a7159b2971c3ab8732050963b33b11485c9ac2abcc63caaf9154
-reviewed_at: 2026-11-27T14:21:12Z
+diff_hash: c74ec4ac79c2ed78f28244851b651ec1401e963b26c72687cde8562c9b2a0b58
+reviewed_at: 2026-11-30T09:07:15Z
 ---
 
 ## Summary
 
-Adds `spikes/claude-extraction/src/preview3d.ts`, a throwaway script that reads `plandoc.pass2.json` (or `plandoc.json`) from one or more `out/<name>` folders and writes a self-contained Three.js page, `out/preview3d.html`. The page stacks the floors, cuts openings out of walls (sill/head infill, glass for windows, a 70 degree leaf for doors) and draws room floor polygons. Also adds a one-line README entry and `.claude/launch.json`, which serves `out/` on 127.0.0.1:8765 with `python3 -m http.server`. The previous review file is removed (staged deletion).
-
-Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched (TypeScript/Node spike), so the generic criteria were applied. `tsc --noEmit`: clean. The script runs on `out/floor1..3` and writes the page. The coordinate mapping checks out: plan (x, y) to three (x, elevation, -y), wall `rotation.y = atan2(dy, dx)` and room shapes rotated -90 degrees about X all agree. `heightM`/`sillM` are present on the plandoc openings (from `toSharedPlan.ts` defaults), though not on the local `PlanOpening` type. Inline JSON escapes `<`, the server binds to loopback only, and `out/` is git-ignored, so the generated HTML is not committed.
+Stack: React (apps/web). Small token change in `apps/web/src/styles/tokens.css`: `--fp-plan-wall` and `--fp-plan-selection` switch from `var()` references to literal hex values (identical to `--fp-color-ink` #1a2733 and `--fp-color-primary` #0a6e8c, so no visual change), and a comment documents that runtime-read colours must stay plain hex/rgb. The staged deletion of the previous `.code-reviews/brainx-review.md` is pipeline housekeeping and replaced by this file. No correctness or security issues; one low-severity maintainability note.
 
 ## Findings
 
@@ -17,22 +15,12 @@ Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched 
 
 ### Medium (0)
 
-### Low (3)
-- **spikes/claude-extraction/src/preview3d.ts:68** — The door-leaf branch runs for every non-window, non-"opening" kind, but only `kind === "door"` draws anything. For `double_door`, `sliding_door` and `garage_door` the hinge/tip maths is computed and thrown away, and those openings render as empty holes without saying so. *(correctness)*
+### Low (1)
+- **apps/web/src/styles/tokens.css:12** — The new comment says the 3D viewer and 2D editor read these colours via `getComputedStyle`, but no code in `apps/web/src` calls `getComputedStyle`/`getPropertyValue` yet, and browsers do substitute `var()` references when computing a custom property's value, so the "never var() chains" rule is stricter than needed. The cost is that `--fp-plan-wall` and `--fp-plan-selection` now duplicate the ink/primary hex values and can silently drift if the palette changes. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Either limit the block to `door` (and comment that other door kinds are left as plain gaps on purpose), or draw something for them, e.g. two half leaves for `double_door`. floor1 has a `double_door` that currently shows as a bare gap.
-- **spikes/claude-extraction/src/preview3d.ts:52** — `wallById` is built but never used. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Dead code. Remove it.
-- **spikes/claude-extraction/src/preview3d.ts:86** — The floor toggle label is built with `innerHTML` plus `f.name` (the folder basename from argv). A folder name containing markup is injected into the page. The input is local and developer-supplied, so the risk is minimal, but `textContent` costs nothing and matches the `<` escaping already done for the JSON. *(security)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Create the checkbox with `document.createElement("input")` and append `document.createTextNode(" " + f.name)` instead of using `innerHTML`.
+  - ai_reasoning: The literal values match today, so nothing breaks. Fix by either rewording the comment to describe the intended (future) runtime readers and keeping the duplication on purpose, or by keeping `var()` for the two plan tokens and banning only `oklch()`/`color-mix()` (which stay unresolved in unregistered custom properties). If the duplication stays, the `/* = --fp-color-... */` notes are a reasonable guard.
 
 ## Reviewed files
-- .claude/launch.json
-- .code-reviews/brainx-review.md (staged deletion of the previous review, not reviewed)
-- spikes/claude-extraction/README.md
-- spikes/claude-extraction/src/preview3d.ts
+- apps/web/src/styles/tokens.css
+- .code-reviews/brainx-review.md (deleted; previous review file, skipped)
