@@ -1,0 +1,190 @@
+/**
+ * 2D plan editor (M1-B). Holds the working copy and undo history of one floor and reports every
+ * committed change through `onChange`. Mounted by the app shell; remount (React `key`) to reload.
+ */
+import type { Floor, PlanDoc, Point } from '@floorplan/plan-schema';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EditorCanvas } from './EditorCanvas';
+import './editor.css';
+import { useEditorKeys } from './keys';
+import { doc, initState, reduce, type Action, type Ctx } from './model';
+import { PropertiesPanel } from './PropertiesPanel';
+import { StatusBar, Toolbar } from './Toolbar';
+import type { FloorRef } from './stairs';
+import { useImage } from './useImage';
+import { fitView, type View } from './view';
+
+export type Scale = Floor['scale'];
+export type Vec2 = Point;
+
+export interface PlanEditorProps {
+  /** Floor being edited (plan in metres). */
+  floor: Floor;
+  /** Floor below, drawn faded for alignment. */
+  underlay?: Floor;
+  /** Plan image of `floor`. */
+  imageUrl?: string;
+  /** All floors of the project (stair targets). Falls back to `floor` and `underlay`. */
+  floors?: readonly FloorRef[];
+  /** Called after every committed edit with the full plan, current scale and offset. */
+  onChange(plan: PlanDoc, scale?: Scale, offset?: Vec2): void;
+}
+
+const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+
+export function PlanEditor(props: PlanEditorProps) {
+  return <PlanEditorInner key={props.floor.id} {...props} />;
+}
+
+function PlanEditorInner({ floor, underlay, imageUrl, floors, onChange }: PlanEditorProps) {
+  const floorRefs = useMemo<readonly FloorRef[]>(() => {
+    if (floors && floors.length > 0) return floors;
+    const own = [{ id: floor.id, name: floor.name, index: floor.index }];
+    return underlay
+      ? [...own, { id: underlay.id, name: underlay.name, index: underlay.index }]
+      : own;
+  }, [floors, floor.id, floor.name, floor.index, underlay]);
+
+  const ctx = useMemo<Ctx>(
+    () => ({ newId, floorId: floor.id, floors: floorRefs }),
+    [floor.id, floorRefs],
+  );
+  const ctxRef = useRef(ctx);
+  useEffect(() => {
+    ctxRef.current = ctx;
+  }, [ctx]);
+
+  const [state, setState] = useState(() =>
+    initState({ plan: floor.plan, mPerPx: floor.scale.mPerPx, offset: floor.offset }, { newId }),
+  );
+  const dispatch = useCallback((a: Action) => setState((s) => reduce(s, a, ctxRef.current)), []);
+
+  // Report committed changes (including undo/redo) to the app.
+  const present = state.history.present;
+  const lastSent = useRef(present);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  useEffect(() => {
+    if (present === lastSent.current) return;
+    lastSent.current = present;
+    onChangeRef.current(present.plan, { mPerPx: present.mPerPx }, present.offset);
+  }, [present]);
+
+  // Canvas size.
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      if (e)
+        setSize({
+          width: Math.floor(e.contentRect.width),
+          height: Math.floor(e.contentRect.height),
+        });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const img = useImage(imageUrl);
+  const [view, setViewState] = useState<View | null>(null);
+
+  const fit = useCallback(() => {
+    if (size.width === 0 || size.height === 0) return;
+    const d = doc(state);
+    const pts = [
+      ...d.plan.walls.flatMap((w) => [w.a, w.b]),
+      ...d.plan.stairs.flatMap((s) => s.polygon),
+    ];
+    if (underlay) {
+      const sx = underlay.offset.x - d.offset.x;
+      const sy = underlay.offset.y - d.offset.y;
+      for (const w of underlay.plan.walls) {
+        pts.push({ x: w.a.x + sx, y: w.a.y + sy }, { x: w.b.x + sx, y: w.b.y + sy });
+      }
+    }
+    if (img.image) {
+      pts.push(
+        { x: 0, y: 0 },
+        { x: img.image.naturalWidth * d.mPerPx, y: img.image.naturalHeight * d.mPerPx },
+      );
+    }
+    if (pts.length === 0) pts.push({ x: 0, y: 0 }, { x: 12, y: 10 });
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    setViewState(
+      fitView(
+        {
+          minX: Math.min(...xs),
+          maxX: Math.max(...xs),
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        },
+        size.width,
+        size.height,
+      ),
+    );
+  }, [size.width, size.height, state, img.image, underlay]);
+
+  // Fit once the canvas has a size and the image (if any) has settled.
+  const fitted = useRef(false);
+  const imageSettled = img.status !== 'loading';
+  useEffect(() => {
+    if (fitted.current || size.width === 0 || !imageSettled) return;
+    fitted.current = true;
+    fit();
+  }, [fit, size.width, imageSettled]);
+
+  // A scale change (or its undo) rescales the plan about the origin; rescale the view the same
+  // way so the image and the traced items stay where they are on screen.
+  const lastMPerPx = useRef(present.mPerPx);
+  useEffect(() => {
+    const k = present.mPerPx / lastMPerPx.current;
+    lastMPerPx.current = present.mPerPx;
+    if (k !== 1) setViewState((v) => (v ? { ...v, zoom: v.zoom / k } : v));
+  }, [present.mPerPx]);
+
+  const setView = useCallback(
+    (update: (v: View) => View) => setViewState((v) => (v ? update(v) : v)),
+    [],
+  );
+
+  const panKey = useEditorKeys(state, dispatch, fit);
+
+  return (
+    <div className="pe-root">
+      <Toolbar state={state} dispatch={dispatch} fit={fit} />
+      <div className="pe-body">
+        <div className="pe-canvas" ref={box}>
+          {view && size.width > 0 && (
+            <EditorCanvas
+              state={state}
+              dispatch={dispatch}
+              view={view}
+              setView={setView}
+              width={size.width}
+              height={size.height}
+              image={img.image}
+              underlay={underlay}
+              panKey={panKey}
+            />
+          )}
+          {img.status === 'error' && (
+            <div className="pe-banner">Could not load the plan image.</div>
+          )}
+        </div>
+        <PropertiesPanel
+          state={state}
+          dispatch={dispatch}
+          floors={floorRefs}
+          floorId={floor.id}
+          hasUnderlay={!!underlay}
+        />
+      </div>
+      <StatusBar state={state} zoom={view?.zoom ?? null} />
+    </div>
+  );
+}

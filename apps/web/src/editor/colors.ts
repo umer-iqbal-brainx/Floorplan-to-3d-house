@@ -1,0 +1,20 @@
+/** Editor canvas colours (Konva cannot read CSS variables). */
+export const EDITOR_COLORS = {
+  paper: '#fafaf7',
+  wallExterior: '#1f2933',
+  wallInterior: '#616e7c',
+  selected: '#e8590c',
+  opening: '#1f2933',
+  openingThin: '#7b8794',
+  roomFill: 'rgba(54, 125, 205, 0.07)',
+  roomFillSelected: 'rgba(232, 89, 12, 0.14)',
+  roomLabel: '#334e68',
+  stairFill: 'rgba(72, 101, 129, 0.12)',
+  stairLine: '#486581',
+  underlay: '#2f80ed',
+  draft: '#2f80ed',
+  snap: '#d6336c',
+  handle: '#ffffff',
+  handleStroke: '#1f2933',
+  scale: '#c2255c',
+} as const;

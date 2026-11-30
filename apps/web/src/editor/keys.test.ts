@@ -1,0 +1,75 @@
+import { emptyPlanDoc } from '@floorplan/plan-schema';
+import { describe, expect, it } from 'vitest';
+import { keyCommand, type KeyInput } from './keys';
+import { initState, type EditorState } from './model';
+import { idGen } from './testUtil';
+
+const k = (key: string, mods: Partial<KeyInput> = {}): KeyInput => ({
+  key,
+  shiftKey: false,
+  altKey: false,
+  metaKey: false,
+  ctrlKey: false,
+  ...mods,
+});
+const base = initState(
+  { plan: emptyPlanDoc(), mPerPx: 0.01, offset: { x: 1, y: 1 } },
+  { newId: idGen() },
+);
+const withSel = (
+  selection: EditorState['selection'],
+  tool: EditorState['tool'] = 'select',
+): EditorState => ({
+  ...base,
+  selection,
+  tool,
+});
+
+describe('keyCommand', () => {
+  it('maps undo/redo with Ctrl or Cmd', () => {
+    expect(keyCommand(k('z', { metaKey: true }), base)).toEqual({ type: 'undo' });
+    expect(keyCommand(k('Z', { ctrlKey: true, shiftKey: true }), base)).toEqual({ type: 'redo' });
+    expect(keyCommand(k('y', { ctrlKey: true }), base)).toEqual({ type: 'redo' });
+  });
+
+  it('maps tool letters, editing keys and view keys', () => {
+    expect(keyCommand(k('w'), base)).toEqual({ type: 'setTool', tool: 'wall' });
+    expect(keyCommand(k('P'), base)).toEqual({ type: 'setTool', tool: 'stairPoly' });
+    expect(keyCommand(k('Escape'), base)).toEqual({ type: 'cancel' });
+    expect(keyCommand(k('Backspace'), base)).toEqual({ type: 'delete' });
+    expect(keyCommand(k('0'), base)).toEqual({ type: 'fit' });
+    expect(keyCommand(k(' '), base)).toEqual({ type: 'panKey' });
+    expect(keyCommand(k('w', { altKey: true }), base)).toBeNull();
+  });
+
+  it('acts on the selection', () => {
+    expect(keyCommand(k('h'), withSel({ kind: 'opening', id: 'o' }))).toEqual({
+      type: 'flipHinge',
+      id: 'o',
+    });
+    expect(keyCommand(k('f'), withSel({ kind: 'opening', id: 'o' }))).toEqual({
+      type: 'flipSwing',
+      id: 'o',
+    });
+    expect(keyCommand(k('x'), withSel({ kind: 'wall', id: 'w' }))).toEqual({
+      type: 'splitWall',
+      id: 'w',
+      t: 0.5,
+    });
+    expect(keyCommand(k('m'), withSel({ kind: 'wall', id: 'w' }))).toEqual({
+      type: 'mergeWall',
+      id: 'w',
+    });
+    expect(keyCommand(k('h'), base)).toBeNull();
+  });
+
+  it('nudges the offset in the align tool', () => {
+    expect(keyCommand(k('ArrowLeft'), withSel(null, 'align'))).toEqual({
+      type: 'setOffset',
+      offset: { x: 0.99, y: 1 },
+    });
+    const up = keyCommand(k('ArrowUp', { shiftKey: true }), withSel(null, 'align'));
+    expect(up).toMatchObject({ type: 'setOffset', offset: { x: 1 } });
+    expect((up as { offset: { y: number } }).offset.y).toBeCloseTo(1.1);
+  });
+});

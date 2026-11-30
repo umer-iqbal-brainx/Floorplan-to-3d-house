@@ -1,0 +1,93 @@
+/** Keyboard shortcuts: a pure key -> command mapping plus the hook that listens on the window. */
+import { useEffect, useRef, useState } from 'react';
+import { doc, type Action, type EditorState, type Tool } from './model';
+
+export const TOOLS: { tool: Tool; label: string; key: string }[] = [
+  { tool: 'select', label: 'Select', key: 'V' },
+  { tool: 'wall', label: 'Wall', key: 'W' },
+  { tool: 'door', label: 'Door', key: 'D' },
+  { tool: 'window', label: 'Window', key: 'N' },
+  { tool: 'stair', label: 'Stair', key: 'S' },
+  { tool: 'stairPoly', label: 'Stair outline', key: 'P' },
+  { tool: 'scale', label: 'Scale', key: 'K' },
+  { tool: 'align', label: 'Align', key: 'A' },
+];
+
+const TOOL_KEYS: Record<string, Tool> = Object.fromEntries(
+  TOOLS.map((t) => [t.key.toLowerCase(), t.tool]),
+);
+
+export interface KeyInput {
+  key: string;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  ctrlKey: boolean;
+}
+
+/** What a key press does: an editor action, or one of the view commands. */
+export type KeyCommand = Action | { type: 'fit' } | { type: 'panKey' } | null;
+
+export function keyCommand(e: KeyInput, s: EditorState): KeyCommand {
+  const mod = e.metaKey || e.ctrlKey;
+  const key = e.key.toLowerCase();
+  const sel = s.selection;
+  if (mod && key === 'z') return { type: e.shiftKey ? 'redo' : 'undo' };
+  if (mod && key === 'y') return { type: 'redo' };
+  if (mod || e.altKey) return null;
+  if (e.key === ' ') return { type: 'panKey' };
+  if (e.key === 'Escape') return { type: 'cancel' };
+  if (e.key === 'Enter') return { type: 'finish' };
+  if (e.key === 'Delete' || e.key === 'Backspace') return { type: 'delete' };
+  if (s.tool === 'align' && e.key.startsWith('Arrow')) {
+    const step = e.shiftKey ? 0.1 : 0.01;
+    const o = doc(s).offset;
+    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+    const dy = e.key === 'ArrowDown' ? -step : e.key === 'ArrowUp' ? step : 0;
+    return { type: 'setOffset', offset: { x: o.x + dx, y: o.y + dy } };
+  }
+  if (key === '0') return { type: 'fit' };
+  if (sel?.kind === 'opening' && key === 'h') return { type: 'flipHinge', id: sel.id };
+  if (sel?.kind === 'opening' && key === 'f') return { type: 'flipSwing', id: sel.id };
+  if (sel?.kind === 'wall' && key === 'x') return { type: 'splitWall', id: sel.id, t: 0.5 };
+  if (sel?.kind === 'wall' && key === 'm') return { type: 'mergeWall', id: sel.id };
+  const tool = TOOL_KEYS[key];
+  return tool ? { type: 'setTool', tool } : null;
+}
+
+const isField = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName));
+
+/** Window keyboard listener. Returns whether the pan key (Space) is held. */
+export function useEditorKeys(state: EditorState, dispatch: (a: Action) => void, fit: () => void) {
+  const [panKey, setPanKey] = useState(false);
+  const live = useRef({ state, fit });
+  useEffect(() => {
+    live.current = { state, fit };
+  });
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      if (isField(e.target)) return;
+      const cmd = keyCommand(e, live.current.state);
+      if (!cmd) return;
+      e.preventDefault();
+      if (cmd.type === 'panKey') setPanKey(true);
+      else if (cmd.type === 'fit') live.current.fit();
+      else dispatch(cmd);
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') setPanKey(false);
+    };
+    const onBlur = () => setPanKey(false);
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [dispatch]);
+  return panKey;
+}
