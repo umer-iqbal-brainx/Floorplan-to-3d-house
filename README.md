@@ -58,6 +58,26 @@ ports, update `apps/api/.env` to match. If the API runs on a port other than 300
 
 API routes are versioned: features live under `/api/v1/...`; only `/api/health` is unversioned.
 
+## API (M1)
+
+| Route                            | What it does                                                      |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `GET/POST /projects`             | List, create (starts with one ground floor)                       |
+| `GET/PATCH/DELETE /projects/:id` | Read, rename or change roof (needs `version`), delete with images |
+| `POST /projects/:id/floors`      | Add a floor on top                                                |
+| `PUT /projects/:id/floors/order` | Reorder: `{ floorIds }`, bottom first, every floor once           |
+| `PATCH/DELETE /floors/:id`       | Edit name, height, scale, offset, plan (needs `version`); delete  |
+| `PUT/GET /floors/:id/image`      | Upload raw PNG/JPEG body (max 20 MB); serve it back               |
+
+- Request and response shapes live in `packages/plan-schema/src/api.ts`. Plans are validated with
+  `PlanDocSchema` on save; stairs must join two floors of the project, one of them this floor.
+- Optimistic concurrency: a PATCH whose `version` is not the server's gets 409 with the server copy
+  in `current`. Floor index and elevation are derived (elevation = sum of heights below) and do
+  not bump `version`.
+- PDFs are rendered to PNG in the browser (pdf.js, page 1 only) before upload.
+- The web app autosaves plan edits per floor, 800 ms after the last change.
+- API tests start Postgres with Testcontainers, so `pnpm test` needs Docker running.
+
 ## Checks
 
 ```bash

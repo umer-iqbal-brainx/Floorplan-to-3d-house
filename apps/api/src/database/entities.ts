@@ -24,6 +24,10 @@ export class ProjectEntity {
   @Column({ type: 'jsonb' })
   roof: Roof;
 
+  /** Optimistic concurrency: bumped on every edit of name or roof. */
+  @Column({ type: 'integer', default: 0 })
+  version: number;
+
   @OneToMany(() => FloorEntity, (floor) => floor.project)
   floors: Relation<FloorEntity>[];
 
@@ -36,7 +40,7 @@ export class ProjectEntity {
 
 /** One floor of a project. The plan is one JSONB document per floor (docs/plan.md section 1). */
 @Entity({ name: 'floor' })
-@Unique('floor_project_index_uq', ['projectId', 'index'])
+@Unique('floor_project_index_uq', ['projectId', 'index'], { deferrable: 'INITIALLY DEFERRED' })
 export class FloorEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -60,8 +64,12 @@ export class FloorEntity {
   @Column({ name: 'height_m', type: 'double precision', default: 2.8 })
   heightM: number;
 
-  @Column({ name: 'image_key', type: 'text' })
-  imageKey: string;
+  @Column({ name: 'image_key', type: 'text', nullable: true })
+  imageKey: string | null;
+
+  /** Optimistic concurrency: bumped on every user edit. Index and elevation are derived, no bump. */
+  @Column({ type: 'integer', default: 0 })
+  version: number;
 
   @Column({ type: 'jsonb' })
   scale: { mPerPx: number };

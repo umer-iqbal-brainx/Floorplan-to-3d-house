@@ -1,0 +1,310 @@
+/** Konva shapes for plan items. Each takes a plan->screen mapping and draws in screen pixels. */
+import type { Floor, Opening, Point, Room, Stair, Wall } from '@floorplan/plan-schema';
+import { Arrow, Circle, Group, Image as KImage, Line, Rect, Text } from 'react-konva';
+import type { CanvasColors } from './colors';
+import { add, centroid, signedArea } from './geom';
+import { openingGlyph } from './glyphs';
+import { stairLines } from './stairs';
+import { flat, toPlan, toScreen, type ToScreen, type View } from './view';
+import { wallLength } from './walls';
+
+const flatS = (S: ToScreen, pts: readonly Point[]) => flat(pts.map(S));
+
+/**
+ * Drafting grid in plan space: a line every metre, a stronger one every 5 m. It moves with pan
+ * and zoom, so it doubles as a scale reference. Thinned out when zoomed far out.
+ */
+export function DraftingGrid(props: {
+  view: View;
+  width: number;
+  height: number;
+  C: CanvasColors;
+}) {
+  const { view, width, height, C } = props;
+  const step = view.zoom >= 12 ? 1 : 5;
+  const tl = toPlan(view, { x: 0, y: 0 });
+  const br = toPlan(view, { x: width, y: height });
+  const lines: { pts: number[]; major: boolean }[] = [];
+  for (let x = Math.ceil(tl.x / step) * step; x <= br.x; x += step) {
+    const sx = toScreen(view, { x, y: 0 }).x;
+    lines.push({ pts: [sx, 0, sx, height], major: Math.round(x) % 5 === 0 });
+  }
+  for (let y = Math.ceil(br.y / step) * step; y <= tl.y; y += step) {
+    const sy = toScreen(view, { x: 0, y }).y;
+    lines.push({ pts: [0, sy, width, sy], major: Math.round(y) % 5 === 0 });
+  }
+  return (
+    <Group listening={false}>
+      {lines.map((l, i) => (
+        <Line key={i} points={l.pts} stroke={l.major ? C.gridMajor : C.grid} strokeWidth={1} />
+      ))}
+    </Group>
+  );
+}
+
+export function PlanImage(props: {
+  image: HTMLImageElement;
+  mPerPx: number;
+  S: ToScreen;
+  zoom: number;
+  opacity: number;
+}) {
+  const { image, mPerPx, S, zoom, opacity } = props;
+  const w = image.naturalWidth * mPerPx;
+  const h = image.naturalHeight * mPerPx;
+  const topLeft = S({ x: 0, y: h });
+  return (
+    <KImage
+      image={image}
+      x={topLeft.x}
+      y={topLeft.y}
+      width={w * zoom}
+      height={h * zoom}
+      opacity={opacity}
+    />
+  );
+}
+
+/** The floor below, faded, shifted into this floor's plan coordinates. */
+export function Underlay(props: {
+  floor: Floor;
+  shift: Point;
+  S: ToScreen;
+  zoom: number;
+  strong: boolean;
+  C: CanvasColors;
+}) {
+  const { floor, shift, S, zoom, strong, C } = props;
+  const U = (p: Point) => S(add(p, shift));
+  return (
+    <Group opacity={strong ? 1 : 0.6}>
+      {floor.plan.walls.map((w) => (
+        <Line
+          key={w.id}
+          points={flat([U(w.a), U(w.b)])}
+          stroke={C.underlay}
+          strokeWidth={Math.max(1.5, w.thicknessM * zoom)}
+          lineCap="square"
+          dash={strong ? undefined : [8, 4]}
+        />
+      ))}
+    </Group>
+  );
+}
+
+/** Room fill. Loose rooms (walls no longer enclose them) get a warning wash and dashed edge. */
+export function RoomFill(props: {
+  room: Room;
+  S: ToScreen;
+  selected: boolean;
+  loose: boolean;
+  C: CanvasColors;
+}) {
+  const { room, S, selected, loose, C } = props;
+  return (
+    <Line
+      points={flatS(S, room.polygon)}
+      closed
+      fill={loose ? C.looseWash : selected ? C.selectionWash : C.roomFill}
+      stroke={loose ? C.loose : selected ? C.selection : undefined}
+      strokeWidth={loose || selected ? 1.5 : 0}
+      dash={loose ? [6, 4] : undefined}
+      listening={false}
+    />
+  );
+}
+
+export function RoomLabel(props: { room: Room; S: ToScreen; loose: boolean; C: CanvasColors }) {
+  const { room, S, loose, C } = props;
+  const c = S(centroid(room.polygon));
+  const area = Math.abs(signedArea(room.polygon));
+  return (
+    <Group listening={false}>
+      <Rect
+        x={c.x - 56}
+        y={c.y - 19}
+        width={112}
+        height={38}
+        cornerRadius={4}
+        fill={C.sheet}
+        opacity={0.9}
+      />
+      <Text
+        text={room.label || 'Unnamed room'}
+        x={c.x - 54}
+        y={c.y - 15}
+        width={108}
+        align="center"
+        fontFamily={C.font}
+        fontSize={13}
+        fontStyle="600"
+        fill={room.label ? C.roomLabel : C.roomArea}
+        wrap="none"
+        ellipsis
+      />
+      <Text
+        text={loose ? 'Walls open' : `${area.toFixed(1)} m²`}
+        x={c.x - 54}
+        y={c.y + 3}
+        width={108}
+        align="center"
+        fontFamily={C.font}
+        fontSize={11}
+        fill={loose ? C.loose : C.roomArea}
+      />
+    </Group>
+  );
+}
+
+export function StairShape(props: {
+  stair: Stair;
+  S: ToScreen;
+  selected: boolean;
+  C: CanvasColors;
+}) {
+  const { stair, S, selected, C } = props;
+  const lines = stairLines(stair.polygon, stair.treads);
+  const c = S(centroid(stair.polygon));
+  const line = selected ? C.selection : C.stairLine;
+  return (
+    <Group>
+      <Line
+        name="stair"
+        id={stair.id}
+        points={flatS(S, stair.polygon)}
+        closed
+        fill={selected ? C.selectionWash : C.stairFill}
+        stroke={line}
+        strokeWidth={selected ? 2 : 1.25}
+      />
+      {lines.treads.map((l, i) => (
+        <Line key={i} points={flatS(S, l)} stroke={line} strokeWidth={0.75} listening={false} />
+      ))}
+      <Arrow
+        points={flatS(S, lines.arrow)}
+        stroke={line}
+        fill={line}
+        strokeWidth={1.25}
+        pointerLength={8}
+        pointerWidth={7}
+        listening={false}
+      />
+      <Rect
+        x={c.x - 20}
+        y={c.y - 9}
+        width={40}
+        height={18}
+        cornerRadius={3}
+        fill={C.sheet}
+        listening={false}
+      />
+      <Text
+        text={stair.direction === 'up' ? 'Up' : 'Down'}
+        x={c.x - 20}
+        y={c.y - 6}
+        width={40}
+        align="center"
+        fontFamily={C.font}
+        fontSize={11}
+        fontStyle="600"
+        fill={line}
+        listening={false}
+      />
+    </Group>
+  );
+}
+
+export function WallShape(props: {
+  wall: Wall;
+  S: ToScreen;
+  zoom: number;
+  selected: boolean;
+  C: CanvasColors;
+}) {
+  const { wall, S, zoom, selected, C } = props;
+  return (
+    <Line
+      name="wall"
+      id={wall.id}
+      points={flatS(S, [wall.a, wall.b])}
+      stroke={selected ? C.selection : wall.exterior ? C.wallExterior : C.wall}
+      strokeWidth={Math.max(2, wall.thicknessM * zoom)}
+      hitStrokeWidth={Math.max(12, wall.thicknessM * zoom)}
+      lineCap="square"
+    />
+  );
+}
+
+export function OpeningShape(props: {
+  opening: Opening;
+  wall: Wall;
+  S: ToScreen;
+  zoom: number;
+  selected: boolean;
+  C: CanvasColors;
+}) {
+  const { opening: o, wall: w, S, zoom, selected, C } = props;
+  if (wallLength(w) === 0) return null;
+  const g = openingGlyph(o, w);
+  const wallPx = Math.max(2, w.thicknessM * zoom);
+  return (
+    <Group>
+      <Line points={flatS(S, g.gap)} stroke={C.sheet} strokeWidth={wallPx + 2} listening={false} />
+      {selected && (
+        <Line
+          points={flatS(S, g.gap)}
+          stroke={C.selectionWash}
+          strokeWidth={wallPx + 8}
+          listening={false}
+        />
+      )}
+      {g.lines.map((l, i) => (
+        <Line
+          key={`l${i}`}
+          points={flatS(S, l)}
+          stroke={selected ? C.selection : C.opening}
+          strokeWidth={1.5}
+          listening={false}
+        />
+      ))}
+      {g.thin.map((l, i) => (
+        <Line
+          key={`t${i}`}
+          points={flatS(S, l)}
+          stroke={selected ? C.selection : C.openingThin}
+          strokeWidth={1}
+          dash={o.kind === 'garage_door' ? [6, 4] : undefined}
+          listening={false}
+        />
+      ))}
+      {/* Invisible hit target along the gap, for selecting and dragging. */}
+      <Line
+        name="opening"
+        id={o.id}
+        points={flatS(S, g.gap)}
+        stroke="transparent"
+        strokeWidth={wallPx}
+        hitStrokeWidth={Math.max(14, wallPx + 6)}
+      />
+    </Group>
+  );
+}
+
+/** Junction handle; its id encodes the point so the pointer hook can find it. */
+export function VertexHandle(props: { p: Point; S: ToScreen; selected: boolean; C: CanvasColors }) {
+  const { p, S, selected, C } = props;
+  const s = S(p);
+  return (
+    <Circle
+      name="vertex"
+      id={`${p.x},${p.y}`}
+      x={s.x}
+      y={s.y}
+      radius={selected ? 5.5 : 4}
+      fill={selected ? C.selection : C.handle}
+      stroke={selected ? C.handle : C.handleStroke}
+      strokeWidth={selected ? 2 : 1.25}
+      hitStrokeWidth={10}
+    />
+  );
+}

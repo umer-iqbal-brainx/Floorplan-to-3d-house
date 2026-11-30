@@ -1,0 +1,218 @@
+/*
+ * House viewer overlay. Light theme only. Reads the app's colour variables when present
+ * (styles.css today, shared tokens later) and falls back to its own values.
+ */
+.house-viewer {
+  /* Shared app tokens (apps/web/src/styles/tokens.css, owner m1-app); fallbacks match them. */
+  --hv-surface: var(--fp-color-sheet, #ffffff);
+  --hv-sunken: var(--fp-color-sheet-sunken, #eef2f2);
+  --hv-text: var(--fp-color-ink, #1a2733);
+  --hv-muted: var(--fp-color-graphite, #52606b);
+  --hv-border: var(--fp-color-rule, #d3dcdf);
+  --hv-accent: var(--fp-color-primary, #0a6e8c);
+  --hv-accent-hover: var(--fp-color-primary-hover, #085a73);
+  --hv-accent-wash: var(--fp-color-primary-wash, #e3f1f5);
+  --hv-accent-text: var(--fp-color-on-primary, #ffffff);
+  --hv-warn-bg: var(--fp-color-warn-wash, #fdf2d8);
+  --hv-warn-text: var(--fp-color-warn, #8a5a00);
+  --hv-radius: var(--fp-radius-md, 8px);
+  --hv-radius-sm: var(--fp-radius-sm, 4px);
+  --hv-target: var(--fp-control-height, 32px);
+  --hv-duration: var(--fp-duration, 160ms);
+  --hv-text-sm: var(--fp-text-sm, 13px);
+  --hv-space: var(--fp-space-2, 8px);
+  --hv-shadow: var(--fp-shadow-popover, 0 6px 24px rgb(26 39 51 / 14%));
+  --hv-focus: var(--fp-focus-ring, 0 0 0 2px #ffffff, 0 0 0 4px #0a6e8c);
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  color: var(--hv-text);
+  font-family: var(--fp-font-sans, system-ui, sans-serif);
+  color-scheme: light;
+}
+
+.hv-toolbar {
+  position: absolute;
+  inset: var(--fp-space-3, 12px) var(--fp-space-3, 12px) auto;
+  z-index: var(--fp-z-toolbar, 10);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hv-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--hv-border);
+  border-radius: var(--hv-radius);
+  background: var(--hv-surface);
+  box-shadow: var(--hv-shadow);
+  pointer-events: auto;
+}
+
+.hv-cluster:empty {
+  display: none;
+}
+
+.hv-segmented {
+  display: inline-flex;
+  border-radius: var(--hv-radius-sm);
+  background: var(--hv-sunken);
+  padding: 2px;
+}
+
+.hv-segment,
+.hv-icon-button {
+  min-height: var(--hv-target);
+  min-width: var(--hv-target);
+  border: 0;
+  border-radius: var(--hv-radius-sm);
+  background: transparent;
+  color: var(--hv-muted);
+  font: inherit;
+  font-size: var(--hv-text-sm);
+  font-weight: var(--fp-weight-medium, 500);
+  cursor: pointer;
+  transition:
+    background-color var(--hv-duration) ease,
+    color var(--hv-duration) ease;
+}
+
+.hv-segment {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.hv-segment:hover,
+.hv-icon-button:hover {
+  color: var(--hv-text);
+  background: var(--hv-accent-wash);
+}
+
+.hv-segment[aria-pressed='true'] {
+  background: var(--hv-accent);
+  color: var(--hv-accent-text);
+}
+
+.hv-segment[aria-pressed='true']:hover {
+  background: var(--hv-accent-hover);
+  color: var(--hv-accent-text);
+}
+
+.hv-icon-button {
+  display: inline-grid;
+  place-items: center;
+}
+
+.hv-segment:focus-visible,
+.hv-icon-button:focus-visible,
+.hv-switch:has(input:focus-visible) {
+  /* Transparent outline keeps a visible ring in forced-colors mode, where shadows are dropped. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--hv-focus);
+}
+
+.hv-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hv-target);
+  padding: 0 10px 0 6px;
+  border-radius: var(--hv-radius);
+  font-size: var(--hv-text-sm);
+  font-weight: var(--fp-weight-medium, 500);
+  cursor: pointer;
+}
+
+.hv-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.hv-switch-track {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--fp-color-rule-strong, #a9b6bc);
+  transition: background-color var(--hv-duration) ease;
+}
+
+.hv-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--hv-surface);
+  box-shadow: 0 1px 2px rgb(26 39 51 / 25%);
+  transition: transform var(--hv-duration) ease;
+}
+
+.hv-switch input:checked + .hv-switch-track {
+  background: var(--hv-accent);
+}
+
+.hv-switch input:checked + .hv-switch-track::after {
+  transform: translateX(12px);
+}
+
+.hv-notice {
+  position: absolute;
+  left: var(--fp-space-3, 12px);
+  bottom: var(--fp-space-3, 12px);
+  z-index: var(--fp-z-overlay, 20);
+  max-width: min(420px, calc(100% - 2 * var(--fp-space-3, 12px)));
+  display: flex;
+  gap: var(--hv-space);
+  padding: var(--fp-space-2, 8px) var(--fp-space-3, 12px);
+  border: 1px solid color-mix(in srgb, var(--hv-warn-text) 30%, transparent);
+  border-radius: var(--hv-radius);
+  background: var(--hv-warn-bg);
+  color: var(--hv-warn-text);
+  font-size: var(--hv-text-sm);
+  line-height: var(--fp-leading-body, 1.5);
+}
+
+.hv-notice-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.hv-notice-title {
+  margin: 0;
+  font-weight: var(--fp-weight-bold, 650);
+}
+
+.hv-notice ul {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (pointer: coarse) {
+  .house-viewer {
+    --hv-target: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-segment,
+  .hv-icon-button,
+  .hv-switch-track,
+  .hv-switch-track::after {
+    transition: none;
+  }
+}

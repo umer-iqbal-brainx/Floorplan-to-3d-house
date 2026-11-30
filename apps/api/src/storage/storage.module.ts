@@ -1,6 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { Global, Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config.js';
+import { ImageStore } from './image-store.js';
 import { S3_CLIENT } from './storage.constants.js';
 
 /**
@@ -21,7 +22,8 @@ import { S3_CLIENT } from './storage.constants.js';
           credentials: { accessKeyId: minio.accessKey, secretAccessKey: minio.secretKey },
         }),
     },
+    ImageStore,
   ],
-  exports: [S3_CLIENT],
+  exports: [S3_CLIENT, ImageStore],
 })
 export class StorageModule {}
