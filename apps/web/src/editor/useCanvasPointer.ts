@@ -179,6 +179,9 @@ export function useCanvasPointer(opts: Options) {
   function onMouseDown(e: Konva.KonvaEventObject<MouseEvent>) {
     const screen = stageRef.current?.getPointerPosition();
     if (!screen) return;
+    // Pressing the drawing releases focus from panel fields and buttons, so Enter, Esc and
+    // Space go to the editor again.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const raw = toPlan(view, screen);
     const onStage = e.target === stageRef.current;
     const name = onStage ? '' : e.target.name();

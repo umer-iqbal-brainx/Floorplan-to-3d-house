@@ -42,12 +42,16 @@ export function WallSection({ wall: w, dispatch }: { wall: Wall; dispatch: Dispa
       </label>
       <div className="pe-buttons">
         <button
+          type="button"
+          className="pe-btn"
           onClick={() => dispatch({ type: 'splitWall', id: w.id, t: 0.5 })}
           title="Split at the middle (X)"
         >
-          Split
+          Split in half
         </button>
         <button
+          type="button"
+          className="pe-btn"
           onClick={() => dispatch({ type: 'mergeWall', id: w.id })}
           title="Merge with straight neighbours (M)"
         >
@@ -128,12 +132,16 @@ export function OpeningSection({
       {isDoorKind(o.kind) && (
         <div className="pe-buttons">
           <button
+            type="button"
+            className="pe-btn"
             onClick={() => dispatch({ type: 'flipHinge', id: o.id })}
             title="Flip hinge side (H)"
           >
             Flip hinge
           </button>
           <button
+            type="button"
+            className="pe-btn"
             onClick={() => dispatch({ type: 'flipSwing', id: o.id })}
             title="Flip swing side (F)"
           >
@@ -205,7 +213,13 @@ export function StairSection(props: {
         move.
       </p>
       <div className="pe-buttons">
-        <button onClick={() => dispatch({ type: 'reverseStair', id: s.id })}>Reverse run</button>
+        <button
+          type="button"
+          className="pe-btn"
+          onClick={() => dispatch({ type: 'reverseStair', id: s.id })}
+        >
+          Reverse run
+        </button>
         <DeleteButton onClick={() => dispatch({ type: 'delete' })} />
       </div>
     </Panel>

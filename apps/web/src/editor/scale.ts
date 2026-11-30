@@ -16,6 +16,9 @@ export const planToPx = (p: Point, imageHeightPx: number, mPerPx: number): Point
   y: imageHeightPx - p.y / mPerPx,
 });
 
+/** Image pixels between two plan points under the given scale. */
+export const spanPx = (a: Point, b: Point, mPerPx: number): number => dist(a, b) / mPerPx;
+
 /**
  * New metres-per-pixel from two points picked on the image (in plan metres under the current
  * scale) and the real distance between them.
@@ -26,7 +29,7 @@ export function mPerPxFromPoints(
   realLengthM: number,
   currentMPerPx: number,
 ): number | null {
-  const px = dist(a, b) / currentMPerPx;
+  const px = spanPx(a, b, currentMPerPx);
   if (!(px > 0) || !(realLengthM > 0) || !Number.isFinite(realLengthM)) return null;
   return realLengthM / px;
 }

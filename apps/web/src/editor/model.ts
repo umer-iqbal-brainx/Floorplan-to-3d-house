@@ -17,7 +17,7 @@ import {
   type OpeningPatch,
 } from './openings';
 import { deleteLooseRoom, renameRoom, withRooms } from './roomLabels';
-import { mPerPxFromPoints, rescalePlan } from './scale';
+import { mPerPxFromPoints, rescalePlan, spanPx } from './scale';
 import { snapPoint, type SnapResult } from './snap';
 import {
   defaultTarget,
@@ -387,7 +387,7 @@ function applyScale(s: EditorState, ctx: Ctx, lengthM: number): EditorState {
 /** Pixel distance (under the current scale) between the two picked scale points. */
 export function scaleSpanPx(s: EditorState): number | null {
   const [a, b] = s.scalePoints;
-  return a && b ? dist(a, b) / doc(s).mPerPx : null;
+  return a && b ? spanPx(a, b, doc(s).mPerPx) : null;
 }
 
 export { canRedo, canUndo };

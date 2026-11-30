@@ -73,3 +73,25 @@ describe('keyCommand', () => {
     expect((up as { offset: { y: number } }).offset.y).toBeCloseTo(1.1);
   });
 });
+
+describe('shortcut focus rules', () => {
+  it('only text entry blocks shortcuts', async () => {
+    const { isTextEntry } = await import('./keys');
+    expect(isTextEntry({ tagName: 'INPUT', type: 'number' })).toBe(true);
+    expect(isTextEntry({ tagName: 'INPUT', type: 'text' })).toBe(true);
+    expect(isTextEntry({ tagName: 'SELECT' })).toBe(true);
+    expect(isTextEntry({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+    expect(isTextEntry({ tagName: 'INPUT', type: 'checkbox' })).toBe(false);
+    expect(isTextEntry({ tagName: 'BUTTON' })).toBe(false);
+    expect(isTextEntry(null)).toBe(false);
+  });
+
+  it('Enter and Space activate a focused control, other keys stay shortcuts', async () => {
+    const { activatesControl } = await import('./keys');
+    expect(activatesControl({ tagName: 'BUTTON' }, 'Enter')).toBe(true);
+    expect(activatesControl({ tagName: 'INPUT', type: 'checkbox' }, ' ')).toBe(true);
+    expect(activatesControl({ tagName: 'BUTTON' }, 'w')).toBe(false);
+    expect(activatesControl({ tagName: 'CANVAS' }, 'Enter')).toBe(false);
+    expect(activatesControl(null, 'Enter')).toBe(false);
+  });
+});

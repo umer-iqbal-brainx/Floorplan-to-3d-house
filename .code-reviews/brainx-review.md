@@ -1,71 +1,59 @@
 ---
-diff_hash: f72c548bc9c4f8905f29b4558c8b666ccdb8861cfc9eed3fb8fa71552669e038
-reviewed_at: 2026-11-27T14:53:01Z
+diff_hash: 31e01805134c736f9273680e1ece3b01e2f1847b63c4be71ac768bb64ade95e0
+reviewed_at: 2026-11-30T09:09:18Z
 ---
 
 ## Summary
 
-Adds the M1-B 2D plan editor under `apps/web/src/editor/`. A pure reducer (`model.ts`) handles tools, selection, undo history (`history.ts`) and commits. Pure helpers cover wall-graph edits (`walls.ts`: add with junction splitting, split, merge, vertex move, delete), openings (`openings.ts`, `glyphs.ts`), stairs (`stairs.ts`), snapping (`snap.ts`), scale (`scale.ts`), viewport maths (`view.ts`) and room id/label reconciliation (`roomLabels.ts`). The React layer is `PlanEditor` (keyboard, resize, fit, `onChange`), `EditorCanvas` (Konva drawing, drags committed once on release), `PropertiesPanel` and `fields.tsx`. There is also a dev-only sandbox under `dev/`. The previous review file is removed from the index; this file replaces it.
+Restyles the M1-B plan editor onto the shared design tokens. Canvas colours now come from `readCanvasColors()` (reads `--fp-*` CSS variables once, with per-token fallbacks) and are passed to every Konva shape as a `C` prop. Adds a drafting grid, dimension tags and lines for wall and scale drafts, shape-coded snap markers, SVG tool icons, grouped toolbar buttons, a step-by-step scale form (`ScaleForm`), `type="button"` and `pe-btn` classes on panel buttons, and a reworked `editor.css`. Keyboard handling now lets checkboxes and buttons keep shortcuts, but hands Enter/Space to a focused control. A dev-only copy of m1-app's tokens (`dev/tokens.dev.css`) and an Archivo font link are added to the sandbox. The previous review file is removed from the index; this file replaces it.
 
-Stack: React (`apps/web/package.json`, Vite, react-konva). No Redux, router or API calls are involved, so those React criteria do not apply. `tsc --noEmit`, `eslint src/editor` and the 58 editor tests are clean. Hooks have correct deps or deliberately use refs for window listeners, listeners and the ResizeObserver are cleaned up, `useImage` guards against stale loads, and there is no `dangerouslySetInnerHTML` or secret. The findings below were confirmed by running a throwaway probe test through `initState`/`reduce`/`moveVertex`; the probe was deleted afterwards.
+Stack: React (`apps/web/package.json`, Vite, react-konva). No Redux, router, API calls or `dangerouslySetInnerHTML` are involved. No secrets. The only new external request is the Google Fonts stylesheet in the dev sandbox page, not the app bundle. Tests and typecheck were not run as part of this review.
 
 ## Findings
 
 ### Critical (0)
 
 ### High (1)
-- **apps/web/src/editor/roomLabels.ts:71** — `withRooms` silently deletes devices (and AI room labels) whenever the walls do not close a face around them, and this runs on load (`model.ts:129`) as well as on every wall edit. *(correctness)*
+- **apps/web/src/editor/keys.ts:69** — `activatesControl` hands Enter and Space to any focused button, so after a toolbar click those keys re-click the tool button instead of finishing the draft or panning. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Reproduced: a 4x3 room whose last wall stops 5 cm short of the corner (an ordinary AI-extraction gap, larger than the 0.02 m room `epsM`), with room `Kitchen` and one light device. After `initState` the plan has 0 rooms and 0 devices. The next edit reports that plan through `onChange`, so the app persists the loss. The same happens when a user deletes one wall to redraw it. Undo restores it, but only while the user notices. Devices carry `entityId` bindings to Home Assistant, so dropping them is data loss. Keep orphaned devices instead (for example on the nearest or previous room, or flag them for the user), and do not drop AI rooms on load when no face matches. At the least, warn through `message` before devices are removed. Add a test for the gap case.
+  - ai_reasoning: Clicking a toolbar button focuses it, and clicks on the Konva stage do not move focus away (the canvas is not focusable, and Konva calls `preventDefault` on desktop mouse down). So the usual flow, click "Stair outline", click 4 corners, press Enter to close, now runs the browser's default button activation: `setTool('stairPoly')`, which calls `clearDrafts` (`model.ts:225`) and throws the outline away. The same happens to a wall chain ended with Enter (the chain is just dropped, which is mostly harmless), and holding Space to pan clicks the tool button on key up and never sets `panKey`, so Space-pan is broken after any toolbar click. Before this change those keys reached `keyCommand` because buttons were not treated as fields. Options: keep the editor shortcut when the focused control is inside the toolbar (or blur toolbar buttons after click / on stage mouse down), or only defer Enter/Space for controls inside the properties panel. Add a test with a focused toolbar button (the new test only covers `null`, which does not exercise this logic).
 
 ### Medium (1)
-- **apps/web/src/editor/walls.ts:179** — Dragging a junction onto the middle of another wall (or across it) leaves an unsplit T-junction or crossing. That breaks the wall-graph rule `addWall` enforces and `docs/plan.md` states ("Walls are split only at real junctions (T/L)"). *(consistency)*
+- **apps/web/src/editor/editor.css:10** — `editor.css` now depends on about 125 `var(--fp-*)` tokens with no fallbacks, and those tokens exist only in the dev sandbox copy (`dev/tokens.dev.css`). *(consistency)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Reproduced: walls `a (0,0)-(4,0)` and `b (2,2)-(2,3)`. `moveVertex` with `(2,2)` moved to `(2,0)` gives `a` still `(0,0)-(4,0)` with `b` ending on its middle. `snapVertexDrag` will snap there on purpose (wall-line snap). `findRoomPolygons` splits T-junctions internally, so rooms still come out. But `wallsAt`, `mergeCollinear`, the junction handles and the 3D builder see no junction there, and splitting or merging `a` later behaves differently than if the wall had been drawn. After moving the endpoints, split other walls at the moved point and at any new crossings, reusing the `splitAtPoint`/`segmentIntersection` logic from `addWall`.
+  - ai_reasoning: `apps/web/src/styles/tokens.css` does not exist on this branch; it comes from the m1-app branch. The canvas is safe because `colors.ts` has per-token fallbacks, but the toolbar, panel and status bar CSS have none. If this branch merges first, or the editor is mounted in the app before m1-app's tokens load, the editor chrome renders with unset colours, fonts and spacing. The editor is not mounted outside `editor/` yet, so the impact is deferred, not immediate. Make the merge order explicit (m1-app first), or import the shared tokens file from the editor entry once it exists, and track deleting `dev/tokens.dev.css` so the two copies do not drift.
 
 ### Low (3)
-- **apps/web/src/editor/model.ts:329** — With the stair-outline tool, double-clicking to finish (as the hint suggests) stores the last point twice. *(correctness)*
+- **apps/web/src/editor/canvasDrafts.tsx:152** — The scale dimension tag recomputes the pixel span with `state.history.present.mPerPx` instead of using `scaleSpanPx`/`doc(state)` like the rest of the editor. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Reproduced: clicks at (0,0), (3,0), (3,1), (3,1), then `finish`, give a stair polygon `[(0,0),(3,0),(3,1),(3,1)]` with a zero-length edge. `PolygonSchema` accepts it, but downstream geometry (3D extrusion, `stairRun`) gets a degenerate edge. Skip a point within `JOIN_EPS_M` of the previous one, or dedupe in `normalisePolygon`.
-- **apps/web/src/editor/model.ts:178** — Edits that change nothing still record an undo step, because `renameRoom`, `patchStair`, `patchOpening`, `flipHinge` and similar helpers always return a new plan object, and `commitPlan` only compares references. *(correctness)*
+  - ai_reasoning: `model.ts:388` already has `scaleSpanPx`, and every other reader goes through `doc(state)`. The live preview (one point plus cursor) needs the raw cursor, so a small shared helper taking two points, or `dist(...) / doc(state).mPerPx`, keeps one definition of the conversion.
+- **apps/web/src/editor/Toolbar.tsx:80** — The status message has `role="alert"` inside a container that is already `aria-live="polite"`, so screen readers may announce it twice and assertively. *(accessibility)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Reproduced: `renameRoom` on a missing id pushed 1 history entry. In the UI this happens when a room name is committed with only trailing whitespace changed (`TextField` compares untrimmed text, then trims), or when Delete is pressed on an already unnamed room. The user then needs an extra Ctrl+Z, and `onChange` fires for nothing. Return the same `plan` when nothing changed, or compare before pushing.
-- **apps/web/src/editor/EditorCanvas.tsx:71** — `EditorCanvas` (575 lines) and `PropertiesPanel` (404 lines) are well past the roughly 200-line component guideline. The canvas mixes drag handling with rendering for every layer. *(maintainability)*
+  - ai_reasoning: Keep one live region. Either drop `role="alert"` (the polite region already announces the swap from hint to message) or move `aria-live` off the parent and keep the alert only for errors.
+- **apps/web/src/editor/colors.ts:72** — `roomFill` is a hardcoded `rgba(10, 110, 140, 0.04)` while every other canvas colour comes from a token; `const t = read;` above it is a redundant alias. *(consistency)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Extract the window drag listener into a `useCanvasDrag` hook, and move the per-entity layers (stairs, openings, room labels, drafts) and each panel section (wall, opening, stair, room, scale, align) into their own small components. Also remove the unused `hover` entry in `colors.ts:7`.
+  - ai_reasoning: The value is the primary colour at 4 % alpha, so it will not follow a change to `--fp-color-primary`. Add a token (for example `--fp-plan-room-fill`) with this value as its fallback, or derive it from `primary`. Use `read` directly instead of aliasing it to `t`.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deleted from the index, replaced by this file)
+- .code-reviews/brainx-review.md (deleted, replaced by this file)
 - apps/web/src/editor/EditorCanvas.tsx
-- apps/web/src/editor/PlanEditor.tsx
-- apps/web/src/editor/PropertiesPanel.tsx
+- apps/web/src/editor/Toolbar.tsx
+- apps/web/src/editor/canvasDrafts.tsx
+- apps/web/src/editor/canvasShapes.tsx
+- apps/web/src/editor/colors.test.ts
 - apps/web/src/editor/colors.ts
-- apps/web/src/editor/dev/SandboxApp.tsx
 - apps/web/src/editor/dev/index.html
 - apps/web/src/editor/dev/main.tsx
-- apps/web/src/editor/editor.css (skimmed)
+- apps/web/src/editor/dev/tokens.dev.css (skimmed: dev-only token copy)
+- apps/web/src/editor/editor.css (skimmed for hardcoded values, `!important` and token use)
 - apps/web/src/editor/fields.tsx
-- apps/web/src/editor/glyphs.test.ts (skimmed)
-- apps/web/src/editor/glyphs.ts
-- apps/web/src/editor/history.ts
-- apps/web/src/editor/index.ts
-- apps/web/src/editor/misc.test.ts (skimmed)
-- apps/web/src/editor/model.test.ts (skimmed)
-- apps/web/src/editor/model.ts
-- apps/web/src/editor/openings.test.ts (skimmed)
-- apps/web/src/editor/openings.ts
-- apps/web/src/editor/roomLabels.ts
-- apps/web/src/editor/scale.ts
-- apps/web/src/editor/snap.test.ts (skimmed)
-- apps/web/src/editor/snap.ts
-- apps/web/src/editor/stairs.ts
-- apps/web/src/editor/testUtil.ts
-- apps/web/src/editor/useImage.ts
-- apps/web/src/editor/view.ts
-- apps/web/src/editor/walls.test.ts (skimmed)
-- apps/web/src/editor/walls.ts
+- apps/web/src/editor/icons.tsx
+- apps/web/src/editor/keys.test.ts
+- apps/web/src/editor/keys.ts
+- apps/web/src/editor/panelItems.tsx
+- apps/web/src/editor/panelTools.tsx

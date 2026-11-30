@@ -55,9 +55,43 @@ export function keyCommand(e: KeyInput, s: EditorState): KeyCommand {
   return tool ? { type: 'setTool', tool } : null;
 }
 
-const isField = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName));
+/** The bits of a focused element the shortcut rules look at (duck-typed for tests). */
+export interface FocusTarget {
+  tagName?: string;
+  type?: string;
+  isContentEditable?: boolean;
+}
+
+const asTarget = (t: unknown): FocusTarget | null =>
+  t && typeof t === 'object' && 'tagName' in t ? (t as FocusTarget) : null;
+
+/** Typing targets keep their keys; checkboxes and buttons do not block shortcuts. */
+const NON_TEXT_INPUTS = new Set([
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'range',
+  'color',
+]);
+export function isTextEntry(target: unknown): boolean {
+  const t = asTarget(target);
+  if (!t) return false;
+  if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+  return t.tagName === 'INPUT' && !NON_TEXT_INPUTS.has(t.type ?? 'text');
+}
+
+/**
+ * Enter / Space on a focused control activate that control, not an editor shortcut. Toolbar
+ * buttons do not take focus on mouse click and pressing the canvas releases focus, so this
+ * only applies when the user moved focus there on purpose (Tab).
+ */
+export function activatesControl(target: unknown, key: string): boolean {
+  if (key !== 'Enter' && key !== ' ') return false;
+  const t = asTarget(target);
+  return !!t && (t.tagName === 'BUTTON' || t.tagName === 'SUMMARY' || t.tagName === 'INPUT');
+}
 
 /** Window keyboard listener. Returns whether the pan key (Space) is held. */
 export function useEditorKeys(state: EditorState, dispatch: (a: Action) => void, fit: () => void) {
@@ -68,7 +102,7 @@ export function useEditorKeys(state: EditorState, dispatch: (a: Action) => void,
   });
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      if (isField(e.target)) return;
+      if (isTextEntry(e.target) || activatesControl(e.target, e.key)) return;
       const cmd = keyCommand(e, live.current.state);
       if (!cmd) return;
       e.preventDefault();

@@ -1,10 +1,11 @@
 /** The drawing surface: composes the plan shapes; pointer handling lives in useCanvasPointer. */
 import type { Floor, Point } from '@floorplan/plan-schema';
 import type Konva from 'konva';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Layer, Rect, Stage } from 'react-konva';
 import { Drafts } from './canvasDrafts';
 import {
+  DraftingGrid,
   OpeningShape,
   PlanImage,
   RoomFill,
@@ -14,7 +15,7 @@ import {
   VertexHandle,
   WallShape,
 } from './canvasShapes';
-import { EDITOR_COLORS as C } from './colors';
+import { readCanvasColors } from './colors';
 import { dist, sub } from './geom';
 import { doc, type Action, type EditorState } from './model';
 import { looseRoomIds } from './roomLabels';
@@ -46,6 +47,8 @@ export function EditorCanvas(props: EditorCanvasProps) {
     panKey,
     stageRef,
   });
+  // Design tokens are read once; the theme is light only and does not change at runtime.
+  const [C] = useState(readCanvasColors);
   const S = (p: Point) => toScreen(view, p);
   const zoom = view.zoom;
 
@@ -67,8 +70,17 @@ export function EditorCanvas(props: EditorCanvasProps) {
       {...handlers}
     >
       <Layer listening={false}>
-        <Rect width={width} height={height} fill={C.paper} />
-        {image && <PlanImage image={image} mPerPx={doc(state).mPerPx} S={S} zoom={zoom} />}
+        <Rect width={width} height={height} fill={C.sheet} />
+        <DraftingGrid view={view} width={width} height={height} C={C} />
+        {image && (
+          <PlanImage
+            image={image}
+            mPerPx={doc(state).mPerPx}
+            S={S}
+            zoom={zoom}
+            opacity={C.imageOpacity}
+          />
+        )}
         {underlay && (
           <Underlay
             floor={underlay}
@@ -76,6 +88,7 @@ export function EditorCanvas(props: EditorCanvasProps) {
             S={S}
             zoom={zoom}
             strong={state.tool === 'align'}
+            C={C}
           />
         )}
       </Layer>
@@ -87,13 +100,14 @@ export function EditorCanvas(props: EditorCanvasProps) {
             S={S}
             selected={isSel('room', r.id)}
             loose={loose.has(r.id)}
+            C={C}
           />
         ))}
         {shown.stairs.map((s) => (
-          <StairShape key={s.id} stair={s} S={S} selected={isSel('stair', s.id)} />
+          <StairShape key={s.id} stair={s} S={S} selected={isSel('stair', s.id)} C={C} />
         ))}
         {shown.walls.map((w) => (
-          <WallShape key={w.id} wall={w} S={S} zoom={zoom} selected={isSel('wall', w.id)} />
+          <WallShape key={w.id} wall={w} S={S} zoom={zoom} selected={isSel('wall', w.id)} C={C} />
         ))}
         {shown.openings.map((o) => {
           const w = walls.get(o.wallId);
@@ -105,11 +119,12 @@ export function EditorCanvas(props: EditorCanvasProps) {
               S={S}
               zoom={zoom}
               selected={isSel('opening', o.id)}
+              C={C}
             />
           ) : null;
         })}
         {shown.rooms.map((r) => (
-          <RoomLabel key={r.id} room={r} S={S} loose={loose.has(r.id)} />
+          <RoomLabel key={r.id} room={r} S={S} loose={loose.has(r.id)} C={C} />
         ))}
         {state.tool === 'select' &&
           [...vertices].map(([key, p]) => (
@@ -118,9 +133,10 @@ export function EditorCanvas(props: EditorCanvasProps) {
               p={p}
               S={S}
               selected={sel?.kind === 'vertex' && dist(sel.point, p) < 1e-9}
+              C={C}
             />
           ))}
-        <Drafts state={state} S={S} zoom={zoom} snap={cursor?.snap ?? null} raw={rawCursor} />
+        <Drafts state={state} S={S} zoom={zoom} snap={cursor?.snap ?? null} raw={rawCursor} C={C} />
       </Layer>
     </Stage>
   );

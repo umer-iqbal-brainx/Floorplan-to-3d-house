@@ -42,10 +42,11 @@ export function NumberField({
         <input
           type="number"
           value={text}
-          step={step}
+          step={step === 1 ? 1 : 'any'}
           min={min}
           max={max}
           onChange={(e) => setText(e.target.value)}
+          onFocus={(e) => e.target.select()}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit();
@@ -110,7 +111,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 
 export function DeleteButton({ onClick, label = 'Delete' }: { onClick(): void; label?: string }) {
   return (
-    <button className="pe-danger" onClick={onClick} title="Delete (Del)">
+    <button type="button" className="pe-btn pe-btn-danger" onClick={onClick} title="Delete (Del)">
       {label}
     </button>
   );

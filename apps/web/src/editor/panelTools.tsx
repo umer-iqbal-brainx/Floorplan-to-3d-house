@@ -1,5 +1,6 @@
 /** Properties panel sections for the scale and align tools, and the default plan summary. */
 import { OpeningKindSchema, type OpeningKind } from '@floorplan/plan-schema';
+import { useState } from 'react';
 import { NumberField, Panel, Row } from './fields';
 import { doc, plan, scaleSpanPx, type Action, type EditorState } from './model';
 import { fmt, KIND_LABEL } from './panelLabels';
@@ -10,33 +11,66 @@ export function ScaleSection({ state, dispatch }: { state: EditorState; dispatch
   const d = doc(state);
   const span = scaleSpanPx(state);
   return (
-    <Panel title="Scale">
-      <p className="pe-hint">
-        Click two points on the image whose real distance you know (a dimension line or a wall),
-        then type that distance.
-      </p>
-      <Row label="Current">{d.mPerPx.toPrecision(4)} m/px</Row>
-      {span !== null ? (
-        <>
-          <Row label="Picked">{fmt(span, 0)} px</Row>
-          <NumberField
-            key={span}
-            label="Real length"
-            unit="m"
-            value={Number(fmt(span * d.mPerPx))}
-            min={0.01}
-            onCommit={(lengthM) => dispatch({ type: 'applyScale', lengthM })}
-          />
-          <p className="pe-hint">
-            Press Enter to apply. Traced items keep their place on the image.
-          </p>
-        </>
-      ) : (
-        <p className="pe-hint">
-          {state.scalePoints.length === 1 ? 'Click the second point.' : 'Click the first point.'}
-        </p>
+    <Panel title="Set the scale">
+      <ol className="pe-steps">
+        <li data-done={state.scalePoints.length >= 1 || undefined}>
+          Click one end of a known length
+        </li>
+        <li data-done={state.scalePoints.length >= 2 || undefined}>Click the other end</li>
+        <li>Type the real length</li>
+      </ol>
+      {span !== null && (
+        <ScaleForm
+          key={span}
+          spanPx={span}
+          initialM={Number(fmt(span * d.mPerPx))}
+          onApply={(lengthM) => dispatch({ type: 'applyScale', lengthM })}
+        />
       )}
+      <Row label="Current scale">{d.mPerPx.toPrecision(4)} m/px</Row>
+      <p className="pe-hint">
+        Walls you have already traced stay on the image when the scale changes.
+      </p>
     </Panel>
+  );
+}
+
+function ScaleForm(props: { spanPx: number; initialM: number; onApply(lengthM: number): void }) {
+  const { spanPx, initialM, onApply } = props;
+  const [text, setText] = useState(String(initialM));
+  const value = Number(text);
+  const valid = text.trim() !== '' && Number.isFinite(value) && value > 0;
+  return (
+    <form
+      className="pe-scale-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onApply(value);
+      }}
+    >
+      <Row label="Picked length">{fmt(spanPx, 0)} px</Row>
+      <label className="pe-field">
+        <span>Real length</span>
+        <span className="pe-input-wrap">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            min="0"
+            value={text}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            aria-invalid={!valid}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <span className="pe-unit">m</span>
+        </span>
+      </label>
+      <button type="submit" className="pe-btn pe-btn-primary" disabled={!valid}>
+        Set scale
+      </button>
+    </form>
   );
 }
 
