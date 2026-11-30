@@ -1,15 +1,13 @@
 ---
-diff_hash: 012824a09274187ce1b23c3e33ad4b3930201426aee89e9320c5fae296c9af55
-reviewed_at: 2026-11-27T14:55:00Z
+diff_hash: 9e101221fa061d7e0dbeb74a73984f06f4b99f12478893d93c12c829f754a311
+reviewed_at: 2026-11-30T09:22:31Z
 ---
 
 ## Summary
 
-Adds roof generation (M1-D) to `packages/geometry/src/roof/`: outline cleanup with an input-edge map (`outline.ts`), per-edge mitred/bevelled offset for overhangs and parapets, a self-written weighted straight skeleton by wavefront simulation with result validation (`skeleton.ts`), meshing via `THREE.ShapeUtils` with gable walls clipped at the wall top (`mesh.ts`), and `buildRoof` (`index.ts`), which never throws and degrades gable -> hip -> flat with typed warnings. Adds `three` / `@types/three` 0.187.0 (same version as `apps/web`, so one Three instance), 56 tests including 300 seeded random houses, and `docs/roof.md` with the library evaluation (CGAL-based packages rejected for GPL risk).
+Test merge of `claude/m1-editor-b1a59d` into `m1-test`. It brings the real M1-B 2D plan editor (`apps/web/src/editor/`: reducer, undo history, wall/opening/stair/room/snap/scale helpers, Konva canvas, properties panel, toolbar, dev sandbox, tests) and replaces m1-app's `PlanEditorStub.tsx`. `index.ts` now exports the real `PlanEditor` plus the `Scale`, `Vec2` and `FloorRef` types. The merge also carries in the editor branch's review records and ledger lines under `.code-reviews/`.
 
-Stack: no NestJS/React/Express/Rails/Laravel/Flutter/iOS/Android marker matched (TypeScript library package), so the generic criteria were applied. `tsc --noEmit` is clean and `vitest run` passes (56/56). Checked by hand: clockwise-to-CCW edge remapping in `cleanOutline`, inward/outward sign in `offsetOutline` (parapet inset goes inward), the plan-to-world mapping (x, h, -y), and that the sloped ceiling uses the wall outline with the same weights as the built roof (hip weights after a gable fallback). No Critical, High or Medium issues found; the five findings are all Low.
-
-The previous `brainx-review.md` belonged to the already-committed spike preview (4978aba) and was replaced by this fresh review.
+Stack: React (`apps/web/package.json`, Vite, react-konva). The editor code itself was already reviewed commit by commit on its branch (records 06d7f66, 0b20d9e, 6199719, f42a56a), so this review focused on the merge: the contract with `ProjectWorkspace.tsx`, leftovers from the stub, and behaviour once the editor sits inside the full app. The `PlanEditorProps` contract matches the stub and the one call site (`floor`, `underlay`, `imageUrl`, `floors`, `onChange(plan, scale, offset)`). The previous review's open Medium (Archivo not loaded) no longer applies on this branch: `apps/web/src/main.tsx` imports `@fontsource-variable/archivo`, and `dev/main.tsx` states the sandbox uses the fallback. The editor's zero-specificity `:where(:root)` defaults lose to `tokens.css`, as intended. `tsc --noEmit` and `eslint src/editor` are clean, and `vitest run` passes (17 files, 98 tests). No security issues: no `dangerouslySetInnerHTML`, no secrets, no canvas export of the cross-origin plan image. The old `brainx-review.md` belonged to the already-committed f42a56a on the editor branch and is replaced by this fresh review. `diff_hash` is the staged diff excluding `.code-reviews/`, matching the previous reviews' convention.
 
 ## Findings
 
@@ -19,35 +17,33 @@ The previous `brainx-review.md` belonged to the already-committed spike preview 
 
 ### Medium (0)
 
-### Low (5)
-- **packages/geometry/src/roof/index.ts:229** — Explicit `gableEdges` that are out of range (e.g. `[0, 99]` on an 8-point outline) are dropped without any warning. `want` only filters non-integers and negatives, so `want.size === requested.length` and the "invalid" warning is skipped. The reverse also happens: a duplicated valid index (`[1, 1]`) makes `want.size` smaller and shows the "some gable edge numbers were invalid" warning when none were. *(correctness)*
+### Low (2)
+- **apps/web/src/styles.css:679** — With `PlanEditorStub.tsx` deleted, the `.stub` and `.stub-image` rules (and their "until the real editor and viewer merge" comment) are no longer used anywhere in `apps/web/src`. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Filter with `i < outline.length` (pass the input length in, or check against the highest index in `clean.sourceEdges`) and compare against `new Set(requested).size` instead of `requested.length`.
-- **packages/geometry/src/roof/index.ts:85** — A pitch of 89 degrees or more is reported with code `pitch-too-low`. The message text is right, but a UI that switches on the code will tell the user the pitch is too low when it is too high. *(correctness)*
+  - ai_reasoning: Both the editor and viewer stubs are now replaced on this branch, so the block is dead CSS with a stale comment. Remove lines 679 to 691 of `styles.css` as part of this merge.
+
+- **apps/web/src/editor/keys.ts:117** — Editor shortcuts listen on `window`, so inside the full app they fire wherever focus is, not just in the plan pane. For example, after clicking a 3D-pane control such as the "All floors" button, pressing Backspace deletes the selected wall, and Ctrl+Z undoes plan edits. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Rename the code to something neutral such as `pitch-out-of-range` (update `RoofWarningCode`, the doc table and tests), or add a separate `pitch-too-high` code.
-- **packages/geometry/src/roof/index.ts:107** — When a gable build fails and is retried as hip, `trySloped` runs the overhang offset again. If the offset failed the first time, the same `overhang-ignored` warning is pushed twice, so the UI shows a duplicate. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: De-duplicate warnings by code and message before returning, or skip the push in `trySloped` when an identical warning is already present.
-- **packages/geometry/src/roof/index.ts:51** — The last-resort `catch` calls `roof.clear()`, which detaches meshes already added (e.g. `Roof_Surface` and `Roof_Gables` when the ceiling step throws a non-SkeletonError) without disposing their geometries and materials. It is only an error path, but in a long-running viewer that rebuilds the roof on each edit the GPU buffers leak. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Traverse the group and call `geometry.dispose()` and `material.dispose()` on each mesh before `clear()`.
-- **packages/geometry/src/index.ts:2** — `buildRoof` and the roof types are not exported from the package entry point, and `package.json` `exports` only exposes `dist/index.js`, so `apps/web` cannot import the roof yet. `docs/roof.md` shows an internal `./roof/index.js` import, which suggests this is deliberate until the scene builder lands, but nothing says so. *(consistency)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Either add `export * from './roof/index.js';` to `src/index.ts`, or note in `docs/roof.md` that the module is internal until the M1 scene builder wires it in.
+  - ai_reasoning: In the sandbox the editor was the only thing on the page; in `ProjectWorkspace` it shares the screen with the viewer, floor list and banners. Text inputs are already excluded (`isTextEntry`), and every edit can be undone, so the impact is low. Still, an edit made by accident is autosaved. Consider ignoring the event when `e.target` is a focusable element outside the editor root (for example, by passing the root ref and checking `root.contains(target) || target === document.body`).
 
 ## Reviewed files
-- docs/roof.md
-- packages/geometry/package.json
-- packages/geometry/src/roof/index.ts
-- packages/geometry/src/roof/mesh.ts
-- packages/geometry/src/roof/outline.ts
-- packages/geometry/src/roof/skeleton.ts
-- packages/geometry/src/roof/types.ts
-- packages/geometry/test/roof.test.ts (skimmed: structure, seeded randomness, coverage)
-- pnpm-lock.yaml (dependency changes only: three 0.187.0, @types/three 0.187.0)
+- .code-reviews/brainx-review.md (replaced by this file)
+- .code-reviews/ledger.jsonl (skimmed: merged-in ledger lines from the editor branch, owned by the post-commit hook)
+- .code-reviews/records/06d7f66e07684c608fa89e9f6aa57f4bc805d176.md (skimmed: merged-in review record)
+- .code-reviews/records/0b20d9e6eabc07a53c3a675f2e524356ee35fa53.md (skimmed: merged-in review record)
+- .code-reviews/records/619971907800310d4735038dce2dffc579f64e8c.md (skimmed: merged-in review record)
+- .code-reviews/records/f42a56a503ac61395c6abbc7c7d4300864467274.md (skimmed: merged-in review record)
+- apps/web/src/editor/index.ts
+- apps/web/src/editor/PlanEditorStub.tsx (deleted)
+- apps/web/src/editor/PlanEditor.tsx
+- apps/web/src/editor/keys.ts
+- apps/web/src/editor/useImage.ts
+- apps/web/src/editor/editor.css
+- apps/web/src/editor/colors.ts
+- apps/web/src/editor/dev/main.tsx
+- apps/web/src/editor/dev/index.html
+- apps/web/src/editor/EditorCanvas.tsx, PropertiesPanel.tsx, Toolbar.tsx, canvasDrafts.tsx, canvasShapes.tsx, fields.tsx, panelItems.tsx, panelLabels.ts, panelTools.tsx, icons.tsx, useCanvasPointer.ts, dev/SandboxApp.tsx (integration-checked; line-level review already done in the editor branch records)
+- apps/web/src/editor/model.ts, history.ts, walls.ts, openings.ts, glyphs.ts, stairs.ts, rooms.ts, roomLabels.ts, snap.ts, scale.ts, view.ts, geom.ts (integration-checked; line-level review already done in the editor branch records)
+- apps/web/src/editor/*.test.ts, testUtil.ts (run: all pass)

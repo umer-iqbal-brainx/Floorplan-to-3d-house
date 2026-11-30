@@ -676,20 +676,6 @@ select {
   color: var(--fp-color-graphite);
 }
 
-/* Stubs (until the real editor and viewer merge) */
-.stub {
-  height: 100%;
-  overflow: auto;
-  padding: var(--fp-space-3);
-  font-size: var(--fp-text-sm);
-}
-
-.stub-image {
-  max-width: 100%;
-  opacity: var(--fp-plan-image-opacity);
-  border: 1px solid var(--fp-color-rule);
-}
-
 /* M0 canvases (kept for reference) */
 .canvas-box {
   flex: 1;
