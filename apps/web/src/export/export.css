@@ -1,0 +1,131 @@
+/*
+ * Export section of the project sidebar. Shared tokens only (styles/tokens.css), light theme.
+ * The size meter reads like a scale rule: a thin track with a tick at every whole MB up to the
+ * 5 MB target, filled in blueline, amber once the model passes the target.
+ */
+.export-options {
+  display: flex;
+  gap: var(--fp-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-hint {
+  margin: calc(-1 * var(--fp-space-1)) 0 0;
+  line-height: var(--fp-leading-body);
+}
+
+.export-size {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-2);
+  padding: var(--fp-space-3);
+  border: 1px solid var(--fp-color-rule);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-paper);
+}
+
+.export-figure {
+  margin: 0;
+  line-height: var(--fp-leading-tight);
+}
+
+.export-figure strong {
+  font-size: var(--fp-text-xl);
+  font-weight: var(--fp-weight-bold);
+  font-variant-numeric: tabular-nums;
+  font-stretch: 88%;
+  letter-spacing: -0.01em;
+  color: var(--fp-color-ink);
+}
+
+.export-counts {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-meter {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--fp-color-rule-strong);
+  border-radius: 2px;
+  background: var(--fp-color-sheet);
+}
+
+.export-meter-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--fp-color-primary);
+  transition: width 240ms ease-out;
+}
+
+.export-meter-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--fp-color-rule-strong);
+  mix-blend-mode: multiply;
+}
+
+.export-size[data-over='true'] {
+  border-color: var(--fp-color-warn);
+  background: var(--fp-color-warn-wash);
+}
+
+.export-size[data-over='true'] .export-meter-fill {
+  background: var(--fp-color-warn);
+}
+
+.export-note {
+  margin: 0;
+  padding: var(--fp-space-2) var(--fp-space-3);
+  border-left: 3px solid var(--fp-color-rule-strong);
+  font-size: var(--fp-text-sm);
+  line-height: var(--fp-leading-body);
+  color: var(--fp-color-graphite);
+}
+
+.export-note[data-tone='ok'] {
+  border-left-color: var(--fp-color-ok);
+  background: var(--fp-color-ok-wash);
+  color: var(--fp-color-ok);
+}
+
+.export-note[data-tone='warn'] {
+  border-left-color: var(--fp-color-warn);
+  background: var(--fp-color-warn-wash);
+  color: var(--fp-color-warn);
+}
+
+.export-note[data-tone='error'] {
+  border-left-color: var(--fp-color-danger);
+  background: var(--fp-color-danger-wash);
+  color: var(--fp-color-danger);
+}
+
+.export-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--fp-space-2);
+}
+
+.export-actions .btn {
+  min-height: 40px;
+}
+
+.export-actions .btn:focus-visible,
+.export-options input:focus-visible {
+  outline: none;
+  box-shadow: var(--fp-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .export-meter-fill {
+    transition: none;
+  }
+}

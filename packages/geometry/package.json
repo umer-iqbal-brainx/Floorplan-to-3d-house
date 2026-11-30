@@ -17,13 +17,15 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "export:fixture": "node scripts/export-fixture.mjs"
   },
   "dependencies": {
     "@floorplan/plan-schema": "workspace:*",
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0"
+    "@types/three": "^0.187.0",
+    "gltf-validator": "2.0.0-dev.3.10"
   }
 }

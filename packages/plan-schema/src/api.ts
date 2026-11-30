@@ -76,6 +76,15 @@ export interface ProjectDto extends Project {
   floors: FloorDto[];
 }
 
+/** Latest GLB export of a project (`/api/v1/projects/:id/export`). */
+export interface ExportInfo {
+  projectId: string;
+  byteSize: number;
+  updatedAt: string;
+  /** Same-origin URL of the GLB, with a cache-busting query. */
+  url: string;
+}
+
 export interface ProjectSummary {
   id: string;
   name: string;
