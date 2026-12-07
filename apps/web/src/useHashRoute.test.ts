@@ -12,3 +12,10 @@ describe('parseRoute', () => {
     }
   });
 });
+
+describe('parseRoute: Home Assistant', () => {
+  it('opens the connection page', () => {
+    expect(parseRoute('#/ha')).toEqual({ page: 'ha' });
+    expect(parseRoute('#/ha/x')).toEqual({ page: 'list' });
+  });
+});

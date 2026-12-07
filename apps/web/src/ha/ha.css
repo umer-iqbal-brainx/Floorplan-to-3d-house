@@ -1,0 +1,633 @@
+/*
+ * Home Assistant screens: connect page, entity picker, push section. Shared tokens only
+ * (styles/tokens.css), light theme. The one expressive element is the connection wire on the
+ * connect page: two ends of a drafted line that reads solid when connected, dashed when not.
+ */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- Connect page ------------------------------------------------------------------------- */
+
+.ha-page {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: var(--fp-space-6) var(--fp-space-4);
+  overflow-y: auto;
+}
+
+.ha-page-head h1 {
+  font-size: var(--fp-text-2xl);
+  font-stretch: 85%;
+}
+
+.ha-page-head .lede {
+  margin: var(--fp-space-1) 0 var(--fp-space-5);
+  color: var(--fp-color-graphite);
+  max-width: 62ch;
+}
+
+.ha-link {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--fp-space-3);
+  margin: 0 0 var(--fp-space-5);
+  padding: var(--fp-space-4) var(--fp-space-5);
+  border: 1px solid var(--fp-color-rule);
+  border-radius: var(--fp-radius-md);
+  background-color: var(--fp-color-sheet);
+  background-image:
+    linear-gradient(var(--fp-color-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fp-color-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+}
+
+.ha-link-end {
+  display: flex;
+  flex-direction: column;
+  padding: var(--fp-space-2) var(--fp-space-3);
+  border: 1.5px solid var(--fp-color-ink);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-sheet);
+  min-width: 0;
+}
+
+.ha-link-role {
+  font-size: var(--fp-text-xs);
+  color: var(--fp-color-graphite);
+}
+
+.ha-link-host {
+  font-weight: var(--fp-weight-bold);
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ha-link-wire {
+  position: relative;
+  height: 12px;
+}
+
+/* The wire: a line with a terminal dot at each end. */
+.ha-link-wire span,
+.ha-link-wire::before,
+.ha-link-wire::after {
+  position: absolute;
+  top: 50%;
+}
+
+.ha-link-wire span {
+  left: 6px;
+  right: 6px;
+  border-top: 2px dashed var(--fp-color-rule-strong);
+  transform: translateY(-50%);
+  transition: border-color var(--fp-duration);
+}
+
+.ha-link-wire::before,
+.ha-link-wire::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--fp-color-rule-strong);
+  transition: background-color var(--fp-duration);
+}
+
+.ha-link-wire::before {
+  left: 0;
+}
+
+.ha-link-wire::after {
+  right: 0;
+}
+
+.ha-link[data-state='up'] .ha-link-wire span {
+  border-top-style: solid;
+  border-top-color: var(--fp-color-primary);
+}
+
+.ha-link[data-state='up'] .ha-link-wire::before,
+.ha-link[data-state='up'] .ha-link-wire::after {
+  background: var(--fp-color-primary);
+}
+
+.ha-link[data-state='broken'] .ha-link-wire span {
+  border-top-color: var(--fp-color-danger);
+}
+
+.ha-link[data-state='broken'] .ha-link-wire::after {
+  background: var(--fp-color-danger);
+}
+
+.ha-link[data-state='pending'] .ha-link-wire span {
+  border-top-color: var(--fp-color-primary);
+  animation: ha-wire-pending 1.2s linear infinite;
+}
+
+@keyframes ha-wire-pending {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ha-link figcaption {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: var(--fp-text-sm);
+  color: var(--fp-color-graphite);
+}
+
+.ha-link[data-state='up'] figcaption {
+  color: var(--fp-color-primary);
+}
+
+.ha-link[data-state='broken'] figcaption {
+  color: var(--fp-color-danger);
+}
+
+.ha-alert {
+  margin: 0 0 var(--fp-space-4);
+  padding: var(--fp-space-2) var(--fp-space-3);
+  border-left: 3px solid currentColor;
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-danger-wash);
+  color: var(--fp-color-danger);
+  max-width: 80ch;
+}
+
+.ha-alert[data-tone='warn'] {
+  background: var(--fp-color-warn-wash);
+  color: var(--fp-color-warn);
+}
+
+.ha-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--fp-space-4);
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .ha-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .ha-link {
+    grid-template-columns: 1fr;
+    padding: var(--fp-space-3);
+  }
+
+  .ha-link-wire {
+    height: 28px;
+    width: 12px;
+    justify-self: center;
+  }
+
+  .ha-link-wire span {
+    left: 50%;
+    right: auto;
+    top: 6px;
+    bottom: 6px;
+    border-top: 0;
+    border-left: 2px dashed var(--fp-color-rule-strong);
+    transform: translateX(-50%);
+  }
+
+  .ha-link[data-state='up'] .ha-link-wire span {
+    border-left-style: solid;
+    border-left-color: var(--fp-color-primary);
+  }
+
+  .ha-link[data-state='broken'] .ha-link-wire span {
+    border-left-color: var(--fp-color-danger);
+  }
+
+  .ha-link-wire::before,
+  .ha-link-wire::after {
+    left: 50%;
+    margin-left: -4px;
+  }
+
+  .ha-link-wire::before {
+    top: 0;
+    margin-top: 0;
+  }
+
+  .ha-link-wire::after {
+    top: auto;
+    bottom: 0;
+    right: auto;
+  }
+}
+
+.ha-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-3);
+  padding: var(--fp-space-4);
+  border: 1px solid var(--fp-color-rule);
+  border-radius: var(--fp-radius-md);
+  background: var(--fp-color-sheet);
+  box-shadow: var(--fp-shadow-pane);
+}
+
+.ha-card h2 {
+  font-size: var(--fp-text-lg);
+}
+
+.ha-card form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-3);
+}
+
+.ha-card p {
+  margin: 0;
+}
+
+.ha-method {
+  align-self: flex-start;
+}
+
+.ha-method button {
+  min-height: var(--fp-control-height);
+  padding: 0 var(--fp-space-3);
+}
+
+.ha-method button[aria-checked='true'] {
+  background: var(--fp-color-primary);
+  color: var(--fp-color-on-primary);
+}
+
+.ha-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fp-space-2);
+}
+
+.ha-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--fp-space-2) var(--fp-space-4);
+  margin: 0;
+}
+
+.ha-facts dt {
+  color: var(--fp-color-graphite);
+  font-size: var(--fp-text-sm);
+}
+
+.ha-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ha-facts dd[data-tone='ok'],
+.ha-ok {
+  color: var(--fp-color-ok);
+}
+
+.ha-facts dd[data-tone='warn'],
+.ha-warn {
+  color: var(--fp-color-warn);
+}
+
+.ha-security {
+  padding-top: var(--fp-space-3);
+  border-top: 1px solid var(--fp-color-rule);
+}
+
+.ha-setup ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-3);
+  margin: 0;
+  padding-left: var(--fp-space-5);
+}
+
+.ha-setup li::marker {
+  font-weight: var(--fp-weight-bold);
+  color: var(--fp-color-graphite);
+}
+
+.ha-setup li[data-done='true']::marker {
+  color: var(--fp-color-ok);
+}
+
+.ha-setup code,
+.ha-copy code {
+  font-size: var(--fp-text-sm);
+}
+
+.ha-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fp-space-2);
+  margin-top: var(--fp-space-2);
+  padding: var(--fp-space-2) var(--fp-space-2) var(--fp-space-2) var(--fp-space-3);
+  border: 1px solid var(--fp-color-rule);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-paper);
+}
+
+.ha-copy pre {
+  flex: 1;
+  margin: 0;
+  overflow-x: auto;
+}
+
+/* --- Entity picker ------------------------------------------------------------------------ */
+
+.ha-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-1);
+}
+
+.ha-picker-input {
+  padding-right: 32px;
+}
+
+.ha-picker-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: var(--fp-control-height);
+  border: 0;
+  border-radius: var(--fp-radius-sm);
+  background: transparent;
+  color: var(--fp-color-graphite);
+  cursor: pointer;
+}
+
+.ha-picker-clear:hover {
+  color: var(--fp-color-danger);
+}
+
+.ha-picker-hint {
+  margin: 0;
+  font-size: var(--fp-text-xs);
+  color: var(--fp-color-graphite);
+  overflow-wrap: anywhere;
+}
+
+.ha-picker-hint[data-error='true'] {
+  color: var(--fp-color-danger);
+}
+
+.ha-picker-list {
+  position: absolute;
+  top: calc(var(--fp-control-height) + 2px);
+  left: 0;
+  right: 0;
+  z-index: var(--fp-z-popover);
+  max-height: 280px;
+  overflow-y: auto;
+  padding: var(--fp-space-1) 0;
+  border: 1px solid var(--fp-color-rule-strong);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-sheet);
+  box-shadow: var(--fp-shadow-popover);
+}
+
+.ha-picker-list[hidden] {
+  display: none;
+}
+
+.ha-picker-group {
+  position: sticky;
+  top: calc(-1 * var(--fp-space-1));
+  margin: 0;
+  padding: var(--fp-space-1) var(--fp-space-3);
+  background: var(--fp-color-sheet-sunken);
+  font-size: var(--fp-text-xs);
+  font-weight: var(--fp-weight-medium);
+  color: var(--fp-color-graphite);
+}
+
+.ha-picker-option {
+  display: flex;
+  flex-direction: column;
+  padding: var(--fp-space-1) var(--fp-space-3);
+  cursor: pointer;
+}
+
+.ha-picker-option[data-active='true'] {
+  background: var(--fp-color-primary-wash);
+}
+
+.ha-picker-option[aria-selected='true'] .ha-picker-name {
+  color: var(--fp-color-primary);
+  font-weight: var(--fp-weight-bold);
+}
+
+.ha-picker-name {
+  color: var(--fp-color-ink);
+}
+
+.ha-picker-meta {
+  font-size: var(--fp-text-xs);
+  color: var(--fp-color-graphite);
+  overflow-wrap: anywhere;
+}
+
+.ha-picker-empty {
+  margin: 0;
+  padding: var(--fp-space-2) var(--fp-space-3);
+  font-size: var(--fp-text-sm);
+  color: var(--fp-color-graphite);
+}
+
+/* --- Push section (sidebar) --------------------------------------------------------------- */
+
+.ha-push p {
+  margin: 0;
+}
+
+.ha-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fp-space-1);
+  font-size: var(--fp-text-xs);
+  color: var(--fp-color-graphite);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ha-status-pill::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.ha-status-pill[data-state='connected'] {
+  color: var(--fp-color-ok);
+}
+
+.ha-status-pill[data-state='connected']::before {
+  background: currentColor;
+}
+
+.ha-status-pill[data-state='error'] {
+  color: var(--fp-color-danger);
+}
+
+.ha-create {
+  align-self: flex-start;
+  margin: calc(-1 * var(--fp-space-2)) 0 0 calc(-1 * var(--fp-space-3));
+  color: var(--fp-color-primary);
+}
+
+/* Push steps: a real sequence, drawn as a dimension line with a station per step. */
+.ha-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: ha-step;
+}
+
+.ha-steps li {
+  position: relative;
+  padding: 0 0 var(--fp-space-2) 26px;
+  font-size: var(--fp-text-sm);
+  color: var(--fp-color-graphite);
+  counter-increment: ha-step;
+}
+
+.ha-steps li:last-child {
+  padding-bottom: 0;
+}
+
+.ha-steps li::before {
+  content: counter(ha-step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--fp-color-rule-strong);
+  border-radius: 50%;
+  background: var(--fp-color-sheet);
+  font-size: 11px;
+  font-weight: var(--fp-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ha-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 8.25px;
+  top: 21px;
+  bottom: 1px;
+  border-left: 1.5px solid var(--fp-color-rule);
+}
+
+.ha-steps li[data-state='active'] {
+  color: var(--fp-color-ink);
+  font-weight: var(--fp-weight-medium);
+}
+
+.ha-steps li[data-state='active']::before {
+  border-color: var(--fp-color-primary);
+  color: var(--fp-color-primary);
+}
+
+.ha-steps li[data-state='done'] {
+  color: var(--fp-color-ink);
+}
+
+.ha-steps li[data-state='done']::before {
+  content: '';
+  border-color: var(--fp-color-primary);
+  background:
+    no-repeat center / 10px
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5 5 9l5-6' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E"),
+    var(--fp-color-primary);
+}
+
+.ha-steps li[data-state='done']:not(:last-child)::after {
+  border-color: var(--fp-color-primary);
+}
+
+.ha-steps li[data-state='failed'] {
+  color: var(--fp-color-danger);
+}
+
+.ha-steps li[data-state='failed']::before {
+  content: '!';
+  border-color: var(--fp-color-danger);
+  color: var(--fp-color-danger);
+}
+
+.ha-note {
+  padding: var(--fp-space-2) var(--fp-space-3);
+  border-left: 3px solid currentColor;
+  border-radius: var(--fp-radius-sm);
+  font-size: var(--fp-text-sm);
+}
+
+.ha-note[data-tone='error'] {
+  background: var(--fp-color-danger-wash);
+  color: var(--fp-color-danger);
+}
+
+.ha-note[data-tone='ok'] {
+  background: var(--fp-color-ok-wash);
+  color: var(--fp-color-ok);
+}
+
+.ha-note a {
+  color: inherit;
+  font-weight: var(--fp-weight-medium);
+}
+
+/* Header link with a connection dot */
+.ha-header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fp-space-1);
+}
+
+.ha-header-link::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fp-color-graphite);
+}
+
+.ha-header-link[data-state='connected']::before {
+  border-color: var(--fp-color-ok);
+  background: var(--fp-color-ok);
+}
+
+.ha-header-link[data-state='error']::before {
+  border-color: var(--fp-color-danger);
+}
+
+.ha-note[data-tone='warn'] {
+  background: var(--fp-color-warn-wash);
+  color: var(--fp-color-warn);
+}

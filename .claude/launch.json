@@ -4,8 +4,33 @@
     {
       "name": "spike-c-preview",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "spikes/claude-extraction/out"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "spikes/claude-extraction/out"
+      ],
       "port": 8765
+    },
+    {
+      "name": "m3-web-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@floorplan/web",
+        "exec",
+        "vite",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "env": {
+        "API_URL": "http://localhost:33000"
+      },
+      "port": 5173
     }
   ]
 }

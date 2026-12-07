@@ -266,6 +266,9 @@ importers:
       '@react-three/fiber':
         specifier: ^9.8.2
         version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      home-assistant-js-websocket:
+        specifier: 9.8.1
+        version: 9.8.1
       konva:
         specifier: ^10.11.0
         version: 10.11.0(@napi-rs/canvas@1.2.1)
@@ -1810,6 +1813,9 @@ packages:
 
   hls.js@1.7.4:
     resolution: {integrity: sha512-3GlxGdPvT2YHvQYOt+yOzT/DEior/qJVNIylHA77kgeoBTdQQqi70GwefNEUmHQeNGyjC8U62+bruqW/Tpm+tg==}
+
+  home-assistant-js-websocket@9.8.1:
+    resolution: {integrity: sha512-WvovbrSoYLTKfh6aY5SxSWPPy50/mLWLCihQL8G2N+2e3mTrg3QTQCAp4R32/LwbkRBDGj0XNs6JFj8e2IYEUw==}
 
   hookified@1.15.1:
     resolution: {integrity: sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg==}
@@ -4517,6 +4523,8 @@ snapshots:
       hermes-estree: 0.25.1
 
   hls.js@1.7.4: {}
+
+  home-assistant-js-websocket@9.8.1: {}
 
   hookified@1.15.1: {}
 
