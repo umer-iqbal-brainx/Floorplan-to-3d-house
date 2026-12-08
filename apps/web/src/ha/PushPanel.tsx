@@ -175,7 +175,7 @@ export function PushPanel({ project }: { project: Project }) {
             <select value={effective} disabled={running} onChange={(e) => choose(e.target.value)}>
               <option value={DEFAULT_DASHBOARD}>Overview (default)</option>
               {dashboards?.map((d) => (
-                <option key={d.id} value={d.url_path} disabled={d.mode === 'yaml'}>
+                <option key={d.url_path} value={d.url_path} disabled={d.mode === 'yaml'}>
                   {d.title}
                   {d.mode === 'yaml' ? ' (YAML, read only)' : ''}
                 </option>

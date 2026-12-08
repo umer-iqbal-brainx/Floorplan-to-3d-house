@@ -45,6 +45,24 @@
         "API_URL": "http://localhost:33000"
       },
       "port": 5173
+    },
+    {
+      "name": "m3-merged-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@floorplan/web",
+        "exec",
+        "vite",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "env": {
+        "API_URL": "http://localhost:33000"
+      },
+      "port": 5180,
+      "autoPort": false
     }
   ]
 }
