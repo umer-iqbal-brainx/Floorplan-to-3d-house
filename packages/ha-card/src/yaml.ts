@@ -10,17 +10,18 @@ const PLAIN = /^[A-Za-z_/][A-Za-z0-9_./-]*$/;
 /** Words YAML 1.1 or 1.2 would read as something other than a string. */
 const RESERVED = /^(y|n|yes|no|on|off|true|false|null|~)$/i;
 
-/** C0/C1 controls, DEL, line and paragraph separators, BOM. */
+/** C0/C1 controls, DEL, line and paragraph separators, BOM, and the non-characters U+FFFE/FFFF. */
 // eslint-disable-next-line no-control-regex
-const NON_PRINTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
+const NON_PRINTABLE_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g;
+/** A surrogate without its pair: not a character, so YAML cannot hold it even escaped. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 const ESCAPES: Record<string, string> = { '\n': '\\n', '\t': '\\t', '\r': '\\r' };
 
 function doubleQuoted(value: string): string {
   const body = value
     .replace(/[\\"]/g, (c) => `\\${c}`)
     .replace(
-      // eslint-disable-next-line no-control-regex
-      /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/g,
+      NON_PRINTABLE_CHARS,
       (c) => ESCAPES[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
     );
   return `"${body}"`;
@@ -34,10 +35,12 @@ export function yamlScalar(value: unknown): string {
     return String(value);
   }
   if (typeof value === 'string') {
-    if (PLAIN.test(value) && !RESERVED.test(value)) return value;
+    const text = value.replace(LONE_SURROGATE, '\ufffd');
+    if (PLAIN.test(text) && !RESERVED.test(text)) return text;
     // Line breaks and control characters only survive in a double-quoted scalar with escapes.
-    if (NON_PRINTABLE.test(value)) return doubleQuoted(value);
-    return `'${value.replace(/'/g, "''")}'`;
+    // (`search` ignores the g flag's lastIndex, unlike `test`.)
+    if (text.search(NON_PRINTABLE_CHARS) >= 0) return doubleQuoted(text);
+    return `'${text.replace(/'/g, "''")}'`;
   }
   throw new Error(`Cannot write a ${typeof value} as a YAML scalar`);
 }

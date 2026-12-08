@@ -259,6 +259,15 @@ describe('toYaml', () => {
     expect(yamlScalar(true)).toBe('true');
   });
 
+  it('escapes non-characters and replaces lone surrogates', () => {
+    expect(yamlScalar('a\ufffeb')).toBe('"a\\ufffeb"');
+    expect(yamlScalar('a\uffff')).toBe('"a\\uffff"');
+    expect(yamlScalar('x\ud800y')).toBe("'x\ufffdy'");
+    expect(yamlScalar('x\udc00')).toBe("'x\ufffd'");
+    // A real pair (an emoji) is kept.
+    expect(yamlScalar('Lamp \u{1f4a1}')).toBe("'Lamp \u{1f4a1}'");
+  });
+
   it('writes nested maps and lists of maps', () => {
     expect(toYaml({ a: 1, b: { c: 'x', d: [] }, e: [{ f: 1, g: { h: 2 } }, 'z'], i: {} })).toBe(
       [
