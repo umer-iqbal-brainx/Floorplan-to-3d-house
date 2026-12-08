@@ -112,6 +112,10 @@ The test instance (`infra/docker-compose.ha.yml`) has `light.light_livingroom`, 
 4. Home Assistant > a storage dashboard > Edit > Add card > Manual, paste `floor3d-card.yaml`, save.
 5. Toggle `input_boolean.light_livingroom` and `input_boolean.door_main`: the light in the model turns on and off, the door swings open and closed.
 
+Checked on 2026-12-08 with HA 2026.11.3 and a 4 x 3 m room (door on the south wall, `swing: left`). The zip came from the app button; the card loaded `home.glb?v=<hash>` from `/local/`. The light lit the room on `on` and went dark on `off`. The door leaf rotated to +90 degrees (`outer`, the swing side in the plan) on `on` and back to 0 on `off`, about its left hinge.
+
+The check ran in the hidden browser pane of the Claude app, where floor3d-card thinks it is covered and stops its animation loop (see the spike's card quirks). The light changes without the loop, but the door tween froze until the loop was run by hand. In a normal visible browser tab this should not happen; it was not checked there.
+
 ## Known limits
 
 - Cover and sensor devices get a placeholder mesh but no card binding (the card's `cover` and `text` keys were not verified in the spike).
