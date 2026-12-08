@@ -1,5 +1,6 @@
 /** Small line icons for the editor toolbar (24 px grid, 1.75 stroke, drawn for this editor). */
 import type { ReactNode } from 'react';
+import type { DeviceKind } from '@floorplan/plan-schema';
 import type { Tool } from './model';
 
 function Svg({ children }: { children: ReactNode }) {
@@ -64,6 +65,12 @@ const TOOL_ICONS: Record<Tool, ReactNode> = {
       <path d="M5 9h12M5 14h12" />
     </Svg>
   ),
+  device: (
+    <Svg>
+      <circle cx="12" cy="11" r="4" />
+      <path d="M12 3v2M5.5 5.5l1.4 1.4M18.5 5.5l-1.4 1.4M4 11h2M18 11h2M10 18h4M10.5 21h3" />
+    </Svg>
+  ),
   scale: (
     <Svg>
       <rect x="2" y="8" width="20" height="8" rx="1" />
@@ -97,3 +104,36 @@ export const FitIcon = () => (
     <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
   </Svg>
 );
+
+/** Device kinds; the same shapes mark devices on the plan (circle, door badge, square, diamond). */
+export function DeviceKindIcon({ kind }: { kind: DeviceKind }) {
+  return <>{DEVICE_ICONS[kind]}</>;
+}
+
+const DEVICE_ICONS: Record<DeviceKind, ReactNode> = {
+  light: (
+    <Svg>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" />
+    </Svg>
+  ),
+  door: (
+    <Svg>
+      <path d="M3 20h4M17 20h4M7 20V6" />
+      <path d="M7 6a14 14 0 0 1 10 14" strokeDasharray="2 2.5" />
+      <circle cx="16" cy="8" r="2.5" />
+    </Svg>
+  ),
+  cover: (
+    <Svg>
+      <rect x="5" y="4" width="14" height="16" rx="0.5" />
+      <path d="M5 8h14M5 12h14M12 16v2" />
+    </Svg>
+  ),
+  sensor: (
+    <Svg>
+      <path d="M12 3l9 9-9 9-9-9z" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+    </Svg>
+  ),
+};

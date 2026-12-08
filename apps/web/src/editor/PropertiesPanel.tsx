@@ -8,6 +8,7 @@ import {
   VertexSection,
   WallSection,
 } from './panelItems';
+import { DeviceSection } from './panelDevices';
 import { AlignSection, PlanSection, ScaleSection } from './panelTools';
 import { looseRoomIds } from './roomLabels';
 import type { FloorRef } from './stairs';
@@ -55,6 +56,11 @@ export function PropertiesPanel({ state, dispatch, floors, floorId, hasUnderlay 
       const stair = p.stairs.find((s) => s.id === sel.id);
       if (stair)
         return <StairSection stair={stair} floors={floors} floorId={floorId} dispatch={dispatch} />;
+      break;
+    }
+    case 'device': {
+      const device = p.devices.find((d) => d.id === sel.id);
+      if (device) return <DeviceSection device={device} plan={p} dispatch={dispatch} />;
       break;
     }
     case 'room': {

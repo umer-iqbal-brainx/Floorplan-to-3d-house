@@ -84,7 +84,8 @@ export function withRooms(plan: PlanDoc, newId: NewId): PlanDoc {
   return { ...plan, rooms, devices };
 }
 
-function nearestRoom(rooms: readonly Room[], p: Point): Room | undefined {
+/** Room whose centroid is nearest to `p` (fallback owner of a point outside every room). */
+export function nearestRoom(rooms: readonly Room[], p: Point): Room | undefined {
   let best: { r: Room; d: number } | undefined;
   for (const r of rooms) {
     const c = centroid(r.polygon);

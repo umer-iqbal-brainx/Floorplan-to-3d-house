@@ -397,3 +397,95 @@
     transition: none !important;
   }
 }
+
+/* Device tool: kind choice, entity link (M3). */
+.pe-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--fp-space-1);
+  margin-bottom: var(--fp-space-2);
+}
+
+.pe-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--fp-space-2);
+  min-height: 40px;
+  padding: 0 var(--fp-space-2);
+  border: 1px solid var(--fp-color-rule-strong);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-sheet);
+  color: var(--fp-color-ink);
+  font: inherit;
+  font-size: var(--fp-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.pe-kind:hover {
+  border-color: var(--fp-color-graphite);
+  background: var(--fp-color-sheet-sunken);
+}
+
+.pe-kind[aria-checked='true'] {
+  border-color: var(--fp-color-primary);
+  background: var(--fp-color-primary-wash);
+  color: var(--fp-color-primary-hover);
+  font-weight: var(--fp-weight-medium);
+}
+
+.pe-kind:focus-visible {
+  outline: 2px solid var(--fp-color-primary);
+  outline-offset: 1px;
+}
+
+.pe-kind-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fp-space-1);
+}
+
+.pe-entity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-1);
+  margin: var(--fp-space-3) 0 var(--fp-space-1);
+}
+
+.pe-entity > label {
+  color: var(--fp-color-graphite);
+  font-size: var(--fp-text-sm);
+}
+
+.pe-entity input {
+  width: 100%;
+  height: var(--fp-control-height);
+  padding: 0 var(--fp-space-2);
+  border: 1px solid var(--fp-color-rule-strong);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-sheet);
+  color: var(--fp-color-ink);
+  font: inherit;
+}
+
+.pe-entity input:hover {
+  border-color: var(--fp-color-graphite);
+}
+
+.pe-entity input[aria-invalid='true'] {
+  border-color: var(--fp-color-danger);
+}
+
+.pe-entity-error {
+  color: var(--fp-color-danger);
+  font-size: var(--fp-text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pe-kind {
+    transition: none;
+  }
+}

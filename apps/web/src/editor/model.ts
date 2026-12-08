@@ -3,7 +3,15 @@
  * into these actions and draw the result. Every document change goes through `commit`, which
  * keeps openings inside their walls, re-detects rooms and records an undo step.
  */
-import type { OpeningKind, PlanDoc, Point, Stair } from '@floorplan/plan-schema';
+import type { DeviceKind, OpeningKind, PlanDoc, Point, Stair } from '@floorplan/plan-schema';
+import {
+  deleteDevices,
+  deviceNear,
+  moveDevice,
+  placeDevice,
+  setDeviceEntity,
+  syncDoorDevices,
+} from './devices';
 import { dist, pointInPolygon, round } from './geom';
 import { canRedo, canUndo, initHistory, push, redo, undo, type History } from './history';
 import {
@@ -53,13 +61,14 @@ export interface EditorDoc {
 }
 
 export type Tool =
-  'select' | 'wall' | 'door' | 'window' | 'stair' | 'stairPoly' | 'scale' | 'align';
+  'select' | 'wall' | 'door' | 'window' | 'stair' | 'stairPoly' | 'device' | 'scale' | 'align';
 
 export type Selection =
   | { kind: 'wall'; id: string }
   | { kind: 'opening'; id: string }
   | { kind: 'stair'; id: string }
   | { kind: 'room'; id: string }
+  | { kind: 'device'; id: string }
   | { kind: 'vertex'; point: Point }
   | null;
 
@@ -77,6 +86,8 @@ export interface EditorState {
   scalePoints: Point[];
   /** Kind placed by the door tool. */
   doorKind: OpeningKind;
+  /** Kind placed by the device tool. */
+  deviceKind: DeviceKind;
   /** Defaults for new walls. */
   wallProps: WallProps;
   /** Last validation message for the user (e.g. "click on a wall"). */
@@ -101,6 +112,9 @@ export interface PointerInput {
 export type Action =
   | { type: 'setTool'; tool: Tool }
   | { type: 'setDoorKind'; kind: OpeningKind }
+  | { type: 'setDeviceKind'; kind: DeviceKind }
+  | { type: 'moveDevice'; id: string; point: Point }
+  | { type: 'setDeviceEntity'; id: string; entityId: string | null }
   | { type: 'setWallDefaults'; props: Partial<WallProps> }
   | { type: 'click'; input: PointerInput }
   | { type: 'finish' }
@@ -135,6 +149,7 @@ export function initState(doc: EditorDoc, ctx: Pick<Ctx, 'newId'>): EditorState 
     stairPoints: [],
     scalePoints: [],
     doorKind: 'door',
+    deviceKind: 'light',
     wallProps: { thicknessM: 0.15, exterior: false },
     message: null,
   };
@@ -174,6 +189,7 @@ function commit(s: EditorState, ctx: Ctx, next: EditorDoc): EditorState {
   if (next === prev || JSON.stringify(next) === JSON.stringify(prev)) return s;
   let p = clampAllOpenings(next.plan);
   if (p.walls !== prev.plan.walls) p = withRooms(p, ctx.newId);
+  p = syncDoorDevices(p);
   return { ...s, history: push(s.history, { ...next, plan: p }), message: null };
 }
 
@@ -192,6 +208,8 @@ function validSelection(sel: Selection, p: PlanDoc): Selection {
       return p.stairs.some((x) => x.id === sel.id) ? sel : null;
     case 'room':
       return p.rooms.some((r) => r.id === sel.id) ? sel : null;
+    case 'device':
+      return p.devices.some((d) => d.id === sel.id) ? sel : null;
     case 'vertex':
       return wallsAt(p, sel.point).length > 0 ? sel : null;
   }
@@ -229,6 +247,12 @@ function reduceInner(s: EditorState, a: Action, ctx: Ctx): EditorState {
     }
     case 'setDoorKind':
       return { ...s, doorKind: a.kind };
+    case 'setDeviceKind':
+      return { ...s, deviceKind: a.kind, message: null };
+    case 'moveDevice':
+      return commitPlan(s, ctx, moveDevice(plan(s), a.id, a.point));
+    case 'setDeviceEntity':
+      return commitPlan(s, ctx, setDeviceEntity(plan(s), a.id, a.entityId));
     case 'setWallDefaults':
       return { ...s, wallProps: { ...s.wallProps, ...a.props } };
     case 'click':
@@ -333,6 +357,18 @@ function click(s: EditorState, input: PointerInput, ctx: Ctx): EditorState {
       if (last && dist(last, pt) <= JOIN_EPS_M) return s;
       return { ...s, stairPoints: [...s.stairPoints, pt] };
     }
+    case 'device': {
+      // Clicking an existing marker selects it instead of stacking a second device on it.
+      const hit = deviceNear(p, input.point, input.toleranceM);
+      if (hit) return { ...s, selection: { kind: 'device', id: hit.id }, message: null };
+      const r = placeDevice(p, s.deviceKind, input.point, ctx.newId('device'), input.toleranceM);
+      if ('error' in r) {
+        const selection = r.selectId ? { kind: 'device' as const, id: r.selectId } : s.selection;
+        return { ...s, selection, message: r.error };
+      }
+      const out = commitPlan(s, ctx, r.plan);
+      return { ...out, selection: { kind: 'device', id: r.id } };
+    }
     case 'scale':
       if (s.scalePoints.length >= 2) return { ...s, scalePoints: [input.point] };
       return { ...s, scalePoints: [...s.scalePoints, input.point] };
@@ -364,6 +400,8 @@ function deleteSelection(s: EditorState, ctx: Ctx): EditorState {
       return commitPlan(s, ctx, deleteOpenings(p, new Set([sel.id])));
     case 'stair':
       return commitPlan(s, ctx, deleteStairs(p, new Set([sel.id])));
+    case 'device':
+      return commitPlan(s, ctx, deleteDevices(p, new Set([sel.id])));
     case 'room': {
       // Rooms come from walls: a loose room (walls no longer enclose it) can be removed,
       // a detected room only loses its label.
