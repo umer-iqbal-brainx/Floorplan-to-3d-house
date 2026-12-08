@@ -4,7 +4,7 @@
  * on another wall or crosses it splits both at that point. Openings follow the piece of wall
  * that holds their centre.
  */
-import type { Opening, PlanDoc, Point, Wall } from '@floorplan/plan-schema';
+import type { Device, Opening, PlanDoc, Point, Wall } from '@floorplan/plan-schema';
 import {
   closestOnSegment,
   cross,
@@ -64,6 +64,26 @@ export function remapOpenings(
   });
 }
 
+/**
+ * Move each device on `oldWall` onto whichever of `pieces` is nearest to it. The position is
+ * left as is: `syncDevices` puts it back on the new wall's face, on its room's side.
+ */
+export function remapDevices(
+  devices: readonly Device[],
+  oldWall: Wall,
+  pieces: readonly Wall[],
+): Device[] {
+  return devices.map((d) => {
+    if (d.wallId !== oldWall.id) return d;
+    let best: { wall: Wall; d: number } | null = null;
+    for (const p of pieces) {
+      const c = closestOnSegment(d.position, p.a, p.b);
+      if (!best || c.d < best.d) best = { wall: p, d: c.d };
+    }
+    return best ? { ...d, wallId: best.wall.id } : d;
+  });
+}
+
 /** Split a wall at parameter t (0..1, exclusive). Returns the plan and the two new wall ids. */
 export function splitWall(
   plan: PlanDoc,
@@ -81,7 +101,12 @@ export function splitWall(
   const w2: Wall = { ...wall, id: newId('wall'), a: p };
   const walls = plan.walls.flatMap((w) => (w.id === wallId ? [w1, w2] : [w]));
   return {
-    plan: { ...plan, walls, openings: remapOpenings(plan.openings, wall, [w1, w2]) },
+    plan: {
+      ...plan,
+      walls,
+      openings: remapOpenings(plan.openings, wall, [w1, w2]),
+      devices: remapDevices(plan.devices, wall, [w1, w2]),
+    },
     ids: [w1.id, w2.id],
   };
 }
@@ -262,7 +287,9 @@ export function mergeCollinear(plan: PlanDoc, wallId: string): PlanDoc {
       .map((w) => (w.id === cur.id ? merged : w));
     let openings = remapOpenings(next.openings, cur, [merged]);
     openings = remapOpenings(openings, other, [merged]);
-    next = { ...next, walls, openings };
+    let devices = remapDevices(next.devices, cur, [merged]);
+    devices = remapDevices(devices, other, [merged]);
+    next = { ...next, walls, openings, devices };
     current = merged;
   }
   return next;

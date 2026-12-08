@@ -10,6 +10,7 @@ import type { Project } from '@floorplan/plan-schema';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { budgetTicks, fileBaseName, geometryKey, saveBlob } from './files';
+import { deviceCounts, downloadHaPackage } from './haPackage';
 import './export.css';
 
 /** Stats follow edits, but not on every keystroke: building the GLB costs a full house build. */
@@ -23,12 +24,19 @@ type Status = { tone: 'ok' | 'error'; text: string } | null;
  * Sidebar "Export" section: options, a size meter against the 5 MB target, and downloads.
  * Download GLB also stores the file as the project's latest export for the Home Assistant step.
  */
-export function ExportPanel({ project }: { project: Project }) {
+export function ExportPanel({
+  project,
+  flushSaves,
+}: {
+  project: Project;
+  /** Saves pending plan edits; the Home Assistant zip is built from the saved project. */
+  flushSaves(): Promise<boolean>;
+}) {
   const [roof, setRoof] = useState(true);
   const [ceilings, setCeilings] = useState(true);
   const [stats, setStats] = useState<ExportStats | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'glb' | 'obj' | null>(null);
+  const [busy, setBusy] = useState<'glb' | 'obj' | 'ha' | null>(null);
   const [status, setStatus] = useState<Status>(null);
   const hintId = useId();
   // Autosave bumps versions on every save; only real model changes should rebuild the stats.
@@ -98,6 +106,26 @@ export function ExportPanel({ project }: { project: Project }) {
     }
   };
 
+  const downloadHa = async () => {
+    setBusy('ha');
+    setStatus(null);
+    try {
+      const name = await downloadHaPackage(project, { flush: flushSaves });
+      setStatus({
+        tone: 'ok',
+        text: `Downloaded ${name}. Its README.txt has the install steps. The saved export is now the Home Assistant version (no roof or ceilings).`,
+      });
+    } catch (err) {
+      setStatus({
+        tone: 'error',
+        text: `Could not build the Home Assistant package: ${(err as Error).message}`,
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const devices = deviceCounts(project);
   const ratio = stats ? Math.min(1, stats.byteSize / GLB_SIZE_BUDGET_BYTES) : 0;
   const over = stats ? stats.byteSize > GLB_SIZE_BUDGET_BYTES : false;
 
@@ -185,6 +213,28 @@ export function ExportPanel({ project }: { project: Project }) {
           onClick={downloadObj}
         >
           Download OBJ + MTL
+        </button>
+      </div>
+
+      <div className="export-ha" role="group" aria-labelledby="export-ha-heading">
+        <h3 id="export-ha-heading">Home Assistant</h3>
+        <p className="muted export-ha-text">
+          One zip with the model, the floor3d-card YAML and install steps. Roof and ceilings are
+          left out so the card can see into the rooms.
+        </p>
+        <p className="export-ha-devices" data-empty={devices.linked === 0}>
+          {devices.total === 0
+            ? 'No devices yet. Place lights and door sensors with the Device tool in the editor.'
+            : `${devices.linked} of ${devices.total} ${devices.total === 1 ? 'device' : 'devices'} linked to an entity`}
+        </p>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy !== null}
+          aria-busy={busy === 'ha'}
+          onClick={() => void downloadHa()}
+        >
+          {busy === 'ha' ? 'Building package...' : 'Download HA package'}
         </button>
       </div>
       {status ? (

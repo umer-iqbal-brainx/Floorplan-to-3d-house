@@ -5,6 +5,7 @@ WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages/plan-schema/package.json packages/plan-schema/
 COPY packages/geometry/package.json packages/geometry/
+COPY packages/ha-card/package.json packages/ha-card/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @floorplan/web...

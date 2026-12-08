@@ -2,10 +2,18 @@
 import { OpeningKindSchema, type OpeningKind } from '@floorplan/plan-schema';
 import { useState } from 'react';
 import { NumberField, Panel, Row } from './fields';
-import { doc, plan, scaleSpanPx, type Action, type EditorState } from './model';
+import { doc, plan, scaleSpanPx, type Action, type EditorState, type Tool } from './model';
+import { AutoLinkButton } from '../ha';
+import { DeviceKindPicker } from './panelDevices';
 import { fmt, KIND_LABEL } from './panelLabels';
 
 type Dispatch = (a: Action) => void;
+
+const PLAN_TITLE: Partial<Record<Tool, string>> = {
+  wall: 'New walls',
+  door: 'New doors',
+  device: 'New devices',
+};
 
 export function ScaleSection({ state, dispatch }: { state: EditorState; dispatch: Dispatch }) {
   const d = doc(state);
@@ -107,9 +115,15 @@ export function AlignSection(props: {
 }
 
 /** Nothing selected: settings of the active tool and a summary of the plan. */
-export function PlanSection({ state, dispatch }: { state: EditorState; dispatch: Dispatch }) {
+export function PlanSection(props: {
+  state: EditorState;
+  dispatch: Dispatch;
+  /** Entity ids linked on the other floors. */
+  linkedElsewhere: ReadonlySet<string>;
+}) {
+  const { state, dispatch, linkedElsewhere } = props;
   const p = plan(state);
-  const title = state.tool === 'wall' ? 'New walls' : state.tool === 'door' ? 'New doors' : 'Plan';
+  const title = PLAN_TITLE[state.tool] ?? 'Plan';
   return (
     <Panel title={title}>
       {state.tool === 'wall' && (
@@ -156,15 +170,35 @@ export function PlanSection({ state, dispatch }: { state: EditorState; dispatch:
           </select>
         </label>
       )}
+      {state.tool === 'device' && (
+        <DeviceKindPicker
+          kind={state.deviceKind}
+          mount={state.deviceMount}
+          variant={state.deviceVariant}
+          dispatch={dispatch}
+        />
+      )}
       <Row label="Scale">{doc(state).mPerPx.toPrecision(4)} m/px</Row>
       <Row label="Walls">{p.walls.length}</Row>
       <Row label="Doors/windows">{p.openings.length}</Row>
       <Row label="Stairs">{p.stairs.length}</Row>
       <Row label="Rooms">{p.rooms.length}</Row>
+      <Row label="Devices">
+        {p.devices.length}
+        {p.devices.length > 0 && ` (${p.devices.filter((d) => d.entityId).length} linked)`}
+      </Row>
+      <AutoLinkButton
+        plan={p}
+        linkedElsewhere={linkedElsewhere}
+        onLink={(links) => dispatch({ type: 'setDeviceEntities', links })}
+      />
       <details className="pe-keys">
         <summary>Shortcuts</summary>
         <ul>
-          <li>V select, W walls, D doors, N windows, S stair, P stair outline, K scale, A align</li>
+          <li>
+            V select, W walls, D doors, N windows, S stair, P stair outline, E devices, K scale, A
+            align
+          </li>
           <li>Enter finish, Esc cancel, Del delete, X split wall, M merge wall</li>
           <li>H / F flip door hinge / swing</li>
           <li>Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z or Ctrl+Y redo</li>

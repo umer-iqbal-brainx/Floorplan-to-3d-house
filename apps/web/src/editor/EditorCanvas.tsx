@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Layer, Rect, Stage } from 'react-konva';
 import { Drafts } from './canvasDrafts';
 import {
+  DeviceShape,
   DraftingGrid,
   OpeningShape,
   PlanImage,
@@ -16,6 +17,7 @@ import {
   WallShape,
 } from './canvasShapes';
 import { readCanvasColors } from './colors';
+import { deviceAnchor } from './devices';
 import { dist, sub } from './geom';
 import { doc, type Action, type EditorState } from './model';
 import { looseRoomIds } from './roomLabels';
@@ -58,7 +60,7 @@ export function EditorCanvas(props: EditorCanvasProps) {
   for (const w of shown.walls) for (const p of [w.a, w.b]) vertices.set(`${p.x},${p.y}`, p);
 
   const sel = state.selection;
-  const isSel = (kind: 'wall' | 'opening' | 'stair' | 'room', id: string) =>
+  const isSel = (kind: 'wall' | 'opening' | 'stair' | 'room' | 'device', id: string) =>
     sel?.kind === kind && sel.id === id;
 
   return (
@@ -125,6 +127,17 @@ export function EditorCanvas(props: EditorCanvasProps) {
         })}
         {shown.rooms.map((r) => (
           <RoomLabel key={r.id} room={r} S={S} loose={loose.has(r.id)} C={C} />
+        ))}
+        {shown.devices.map((d) => (
+          <DeviceShape
+            key={d.id}
+            device={d}
+            at={deviceAnchor(shown, d)}
+            wall={d.wallId ? shown.walls.find((w) => w.id === d.wallId) : undefined}
+            S={S}
+            selected={isSel('device', d.id)}
+            C={C}
+          />
         ))}
         {state.tool === 'select' &&
           [...vertices].map(([key, p]) => (

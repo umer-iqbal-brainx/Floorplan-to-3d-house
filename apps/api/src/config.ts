@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseVaultKey } from './ha/vault.crypto.js';
 
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -9,6 +10,32 @@ const EnvSchema = z.object({
   MINIO_ACCESS_KEY: z.string().min(1),
   MINIO_SECRET_KEY: z.string().min(8),
   MINIO_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'Invalid S3 bucket name'),
+  /** Hostnames the app is opened by; the HA vault refuses any other Host (DNS rebinding). */
+  HA_VAULT_HOSTS: z
+    .string()
+    .optional()
+    .transform((v) =>
+      (v?.trim() ? v : 'localhost,127.0.0.1,[::1]')
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  /** Home Assistant credential vault key. Optional: without it the HA connection is disabled. */
+  HA_TOKEN_KEY: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (v === undefined || v.trim() === '') return null;
+      const key = parseVaultKey(v);
+      if (!key) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Expected 32 bytes as base64 (openssl rand -base64 32) or 64 hex digits',
+        });
+        return z.NEVER;
+      }
+      return key;
+    }),
 });
 
 export interface AppConfig {
@@ -22,6 +49,10 @@ export interface AppConfig {
     secretKey: string;
     bucket: string;
   };
+  /** AES-256 key for the HA credential vault, or null when HA_TOKEN_KEY is not set. */
+  haTokenKey: Buffer | null;
+  /** Hostnames allowed in Host/Origin for the HA vault routes. */
+  haVaultHosts: string[];
 }
 
 /** Injection token for {@link AppConfig}. */
@@ -46,5 +77,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       secretKey: e.MINIO_SECRET_KEY,
       bucket: e.MINIO_BUCKET,
     },
+    haTokenKey: e.HA_TOKEN_KEY,
+    haVaultHosts: e.HA_VAULT_HOSTS,
   };
 }

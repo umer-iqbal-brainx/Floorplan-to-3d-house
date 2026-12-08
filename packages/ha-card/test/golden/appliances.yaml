@@ -1,0 +1,156 @@
+type: 'custom:floor3d-card'
+name: 'Two floor house'
+path: /local/floorplan3d/3f1c2b4a-8d9e-4f00-a1b2-c3d4e5f60718/
+objfile: home.glb
+backgroundColor: '#202428'
+globalLightPower: 0.3
+header: 'yes'
+editModeNotifications: 'yes'
+click: 'yes'
+camera_position:
+  x: -0.15
+  'y': 16.48
+  z: 6.27
+camera_target:
+  x: -0.15
+  'y': 0
+  z: -8.15
+entities:
+  - entity: light.living_room
+    type3d: light
+    object_id: Light_LivingRoom_01
+    light:
+      lumens: 800
+      distance: 8
+      decay: 2
+      vertical_alignment: bottom
+      shadow: 'no'
+  - entity: light.living_room
+    type3d: gesture
+    object_id: Light_LivingRoom_01_Base
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: binary_sensor.front_door
+    type3d: door
+    object_id: Door_LivingRoom_01
+    door:
+      doortype: swing
+      side: left
+      direction: outer
+      degrees: 90
+  - entity: fan.living_room
+    type3d: rotate
+    object_id: Fan_LivingRoom_01
+    rotate:
+      round_per_second: 1
+      axis: 'y'
+    action: overlay
+  - entity: fan.living_room
+    type3d: gesture
+    object_id: Fan_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: fan.living_room
+    type3d: gesture
+    object_id: Fan_LivingRoom_01_Rod
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: climate.living_room
+    type3d: color
+    object_id: AC_LivingRoom_01
+    colorcondition:
+      - state: cool
+        color: '#5ab4f0'
+      - state: heat
+        color: '#f0915a'
+      - state: heat_cool
+        color: '#7dd3a8'
+      - state: auto
+        color: '#7dd3a8'
+      - state: dry
+        color: '#b9a3e8'
+      - state: fan_only
+        color: '#a8dcef'
+    action: overlay
+  - entity: climate.living_room
+    type3d: gesture
+    object_id: AC_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: climate.living_room
+    type3d: gesture
+    object_id: AC_LivingRoom_01_Louver
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: media_player.living_tv
+    type3d: color
+    object_id: TV_LivingRoom_01
+    colorcondition:
+      - state: 'on'
+        color: '#3d8bfd'
+      - state: playing
+        color: '#3d8bfd'
+      - state: paused
+        color: '#3d8bfd'
+      - state: idle
+        color: '#3d8bfd'
+      - state: buffering
+        color: '#3d8bfd'
+    action: overlay
+  - entity: media_player.living_tv
+    type3d: gesture
+    object_id: TV_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: media_player.living_tv
+    type3d: gesture
+    object_id: TV_LivingRoom_01_Frame
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: switch.living_plug
+    type3d: color
+    object_id: Switch_LivingRoom_01
+    colorcondition:
+      - state: 'on'
+        color: '#ffc94d'
+    action: overlay
+  - entity: switch.living_plug
+    type3d: gesture
+    object_id: Switch_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: switch.living_plug
+    type3d: gesture
+    object_id: Switch_LivingRoom_01_Rocker
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: binary_sensor.living_motion
+    type3d: color
+    object_id: Sensor_LivingRoom_01
+    colorcondition:
+      - state: 'on'
+        color: '#ff6b5b'
+  - entity: light.living_tube
+    type3d: light
+    object_id: Light_LivingRoom_02
+    light:
+      lumens: 800
+      distance: 8
+      decay: 2
+      vertical_alignment: middle
+      shadow: 'no'
+  - entity: light.living_tube
+    type3d: gesture
+    object_id: Light_LivingRoom_02_Batten
+    gesture:
+      domain: homeassistant
+      service: toggle

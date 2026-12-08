@@ -72,17 +72,95 @@ export const RoomSchema = z.object({
   polygon: PolygonSchema,
 });
 
-export const DeviceKindSchema = z.enum(['light', 'door', 'cover', 'sensor']);
+export const DeviceKindSchema = z.enum([
+  'light',
+  'fan',
+  'ac',
+  'tv',
+  'switch',
+  'sensor',
+  'cover',
+  'door',
+]);
+
+/** Where a device is fixed. `wall` devices also carry the `wallId` they hang on. */
+export const DeviceMountSchema = z.enum(['ceiling', 'wall', 'floor']);
+
+/** Light fittings. Omitted = `bulb`. */
+export const LightVariantSchema = z.enum(['bulb', 'tube']);
+
+export type DeviceKind = z.infer<typeof DeviceKindSchema>;
+export type DeviceMount = z.infer<typeof DeviceMountSchema>;
+export type LightVariant = z.infer<typeof LightVariantSchema>;
+
+/**
+ * Mounts each kind can use, default first. A device without `mount` uses the default. Door
+ * devices sit on their door opening and covers float at a fixed height, so they have no choice.
+ */
+export const DEVICE_MOUNTS: Record<DeviceKind, readonly DeviceMount[]> = {
+  light: ['ceiling', 'wall'],
+  fan: ['ceiling'],
+  ac: ['wall', 'ceiling'],
+  tv: ['wall', 'floor'],
+  switch: ['wall'],
+  sensor: ['ceiling', 'wall'],
+  cover: [],
+  door: [],
+};
+
+/**
+ * Kinds whose devices always store `mount`. Sensors existed before mounts: a sensor saved then
+ * has no `mount` and keeps its old placement, an 8 cm box at 1.54 m over its position.
+ */
+export const MOUNT_STORED: ReadonlySet<DeviceKind> = new Set(['sensor']);
+
+/**
+ * The mount a device uses: its own, else its kind's default. `undefined` for door and cover,
+ * and for a sensor saved before mounts existed (`MOUNT_STORED`).
+ */
+export function deviceMount(d: { kind: DeviceKind; mount?: DeviceMount }): DeviceMount | undefined {
+  return d.mount ?? (MOUNT_STORED.has(d.kind) ? undefined : DEVICE_MOUNTS[d.kind][0]);
+}
+
+/** The `mount` to save for a device: omitted for the kind's default, except in `MOUNT_STORED`. */
+export function storedMount(
+  kind: DeviceKind,
+  mount: DeviceMount | undefined,
+): DeviceMount | undefined {
+  return mount === DEVICE_MOUNTS[kind][0] && !MOUNT_STORED.has(kind) ? undefined : mount;
+}
+
+/**
+ * Home Assistant domains that fit each kind, most likely first. Used to filter entity lists and
+ * pick the example id. A door sensor is a `binary_sensor` (device class door, window or opening).
+ */
+export const DEVICE_KIND_DOMAINS: Record<DeviceKind, readonly string[]> = {
+  light: ['light', 'switch', 'input_boolean'],
+  fan: ['fan', 'switch', 'input_boolean'],
+  ac: ['climate'],
+  tv: ['media_player', 'switch', 'input_boolean'],
+  switch: ['switch', 'light', 'input_boolean'],
+  sensor: ['binary_sensor', 'sensor'],
+  cover: ['cover'],
+  door: ['binary_sensor'],
+};
 
 export const DeviceSchema = z.object({
   id,
   kind: DeviceKindSchema,
+  /** Plan position. For a `wall` mount it is on the wall face, on the room side. */
   position: PointSchema,
   roomId: id,
   /** Home Assistant entity id, for example `light.kitchen`. `null` until the device is linked. */
   entityId: z.string().regex(HA_ENTITY_ID, 'Expected a Home Assistant entity id').nullable(),
   /** Required for `kind: 'door'` (the opening the door leaf belongs to). */
   openingId: id.optional(),
+  /** Omitted = the kind's default mount (`DEVICE_MOUNTS`). */
+  mount: DeviceMountSchema.optional(),
+  /** Required for a `wall` mount: the wall the device hangs on. */
+  wallId: id.optional(),
+  /** Lights only. */
+  variant: LightVariantSchema.optional(),
 });
 
 function checkUniqueIds(
@@ -151,6 +229,38 @@ export const PlanDocSchema = z
           code: 'custom',
           message: `Door device "${d.id}" must reference an opening`,
           path: ['devices', i, 'openingId'],
+        });
+      }
+      if (d.mount !== undefined && !DEVICE_MOUNTS[d.kind].includes(d.mount)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Device "${d.id}" of kind ${d.kind} cannot have a ${d.mount} mount`,
+          path: ['devices', i, 'mount'],
+        });
+      }
+      const onWall = deviceMount(d) === 'wall';
+      if (onWall && (d.wallId === undefined || !wallIds.has(d.wallId))) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            d.wallId === undefined
+              ? `Wall-mounted device "${d.id}" must reference a wall`
+              : `Device "${d.id}" references unknown wall "${d.wallId}"`,
+          path: ['devices', i, 'wallId'],
+        });
+      }
+      if (!onWall && d.wallId !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Device "${d.id}" has a wall but is not wall-mounted`,
+          path: ['devices', i, 'wallId'],
+        });
+      }
+      if (d.variant !== undefined && d.kind !== 'light') {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Only lights have a variant (device "${d.id}")`,
+          path: ['devices', i, 'variant'],
         });
       }
       if (d.openingId !== undefined && !openingIds.has(d.openingId)) {
@@ -256,7 +366,6 @@ export type OpeningKind = z.infer<typeof OpeningKindSchema>;
 export type Opening = z.infer<typeof OpeningSchema>;
 export type Stair = z.infer<typeof StairSchema>;
 export type Room = z.infer<typeof RoomSchema>;
-export type DeviceKind = z.infer<typeof DeviceKindSchema>;
 export type Device = z.infer<typeof DeviceSchema>;
 export type PlanDoc = z.infer<typeof PlanDocSchema>;
 export type Floor = z.infer<typeof FloorSchema>;

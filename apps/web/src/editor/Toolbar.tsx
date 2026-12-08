@@ -12,6 +12,7 @@ const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 const GROUPS: Tool[][] = [
   ['select'],
   ['wall', 'door', 'window', 'stair', 'stairPoly'],
+  ['device'],
   ['scale', 'align'],
 ];
 
@@ -117,6 +118,8 @@ function toolHint(tool: Tool, drawing: boolean, stairPts: number): string {
       return stairPts >= 3
         ? 'Click the first point or press Enter to close the outline.'
         : 'Click each corner of the stair outline.';
+    case 'device':
+      return 'Click inside a room, or on a wall for wall-mounted devices. Door sensors go on a door.';
     case 'scale':
       return 'Click both ends of a length you know, such as a dimension line.';
     case 'align':

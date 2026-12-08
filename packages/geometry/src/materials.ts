@@ -14,8 +14,13 @@ export interface HouseMaterials {
   door: THREE.MeshStandardMaterial;
   glass: THREE.MeshStandardMaterial;
   stairs: THREE.MeshStandardMaterial;
-  device: THREE.MeshStandardMaterial;
+  /** Device fittings (docs/ha-package.md, "Devices"). The card binds the body; details are inert. */
+  devices: Record<DeviceFinish, THREE.MeshStandardMaterial>;
 }
+
+/** Finishes for device fittings: light diffuser, white metal, wood blades, appliance plastic... */
+export type DeviceFinish =
+  'diffuser' | 'fixture' | 'blade' | 'appliance' | 'casing' | 'screen' | 'grille';
 
 /** The house palette. One source of truth for buildHouse and the roof builder (roof/mesh.ts). */
 export const PALETTE = {
@@ -27,7 +32,13 @@ export const PALETTE = {
   door: 0x7a5a3d,
   glass: 0x9cc4e4,
   stairs: 0xbfa27e,
-  device: 0xffd65c,
+  deviceDiffuser: 0xfff3d6,
+  deviceFixture: 0xe4e7ea,
+  deviceBlade: 0x8a6a4c,
+  deviceAppliance: 0xf5f6f7,
+  deviceCasing: 0x24282d,
+  deviceScreen: 0x0f1216,
+  deviceGrille: 0xc3c8ce,
   roof: 0x5f6c79,
 } as const;
 
@@ -47,7 +58,20 @@ export function createMaterials(): HouseMaterials {
     door: flat('Door', PALETTE.door),
     glass: flat('Glass', PALETTE.glass, { transparent: true, opacity: 0.35, roughness: 0.1 }),
     stairs: flat('Stairs', PALETTE.stairs),
-    device: flat('Device', PALETTE.device),
+    devices: {
+      // A faint warm glow so a light reads as a light even when HA has it off. Emissive colour,
+      // not intensity, so the GLB needs no KHR_materials_emissive_strength extension.
+      diffuser: flat('DeviceDiffuser', PALETTE.deviceDiffuser, {
+        emissive: 0x403d35,
+        roughness: 0.6,
+      }),
+      fixture: flat('DeviceFixture', PALETTE.deviceFixture, { roughness: 0.45, metalness: 0.3 }),
+      blade: flat('DeviceBlade', PALETTE.deviceBlade, { roughness: 0.7 }),
+      appliance: flat('DeviceAppliance', PALETTE.deviceAppliance, { roughness: 0.45 }),
+      casing: flat('DeviceCasing', PALETTE.deviceCasing, { roughness: 0.6 }),
+      screen: flat('DeviceScreen', PALETTE.deviceScreen, { roughness: 0.2, metalness: 0.1 }),
+      grille: flat('DeviceGrille', PALETTE.deviceGrille, { roughness: 0.7 }),
+    },
   };
 }
 

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FLOOR_HEIGHT_M,
+  DEVICE_KIND_DOMAINS,
+  DeviceKindSchema,
   FloorSchema,
   OpeningSchema,
   PlanDocSchema,
   ProjectSchema,
   WallSchema,
+  deviceMount,
   emptyPlanDoc,
   type FloorInput,
   type PlanDoc,
@@ -271,6 +274,70 @@ describe('Device references', () => {
       plan.devices[1]!.entityId = bad;
       expect(PlanDocSchema.safeParse(plan).success).toBe(false);
     }
+  });
+});
+
+describe('Device mounts', () => {
+  it('accepts kinds with their default mount and a wall mount with a wall', () => {
+    const plan = samplePlan();
+    plan.devices.push(
+      { id: 'd3', kind: 'fan', position: { x: 2, y: 2 }, roomId: 'r1', entityId: null },
+      {
+        id: 'd4',
+        kind: 'tv',
+        position: { x: 2, y: 0.1 },
+        roomId: 'r1',
+        entityId: 'media_player.tv',
+        wallId: 'w1',
+      },
+      {
+        id: 'd5',
+        kind: 'light',
+        position: { x: 1, y: 0.1 },
+        roomId: 'r1',
+        entityId: null,
+        mount: 'wall',
+        wallId: 'w1',
+        variant: 'tube',
+      },
+    );
+    expect(PlanDocSchema.safeParse(plan).success).toBe(true);
+  });
+
+  it('requires a known wall for wall mounts', () => {
+    const plan = samplePlan();
+    plan.devices.push({
+      id: 'd3',
+      kind: 'switch',
+      position: { x: 2, y: 0 },
+      roomId: 'r1',
+      entityId: null,
+    });
+    let r = PlanDocSchema.safeParse(plan);
+    expect(r.error?.issues[0]?.path).toEqual(['devices', 2, 'wallId']);
+    plan.devices[2]!.wallId = 'missing';
+    r = PlanDocSchema.safeParse(plan);
+    expect(r.error?.issues[0]?.message).toMatch(/unknown wall/);
+  });
+
+  it('rejects a mount the kind does not allow, a stray wall and a variant on a non-light', () => {
+    const plan = samplePlan();
+    plan.devices[1]!.mount = 'floor';
+    expect(PlanDocSchema.safeParse(plan).error?.issues[0]?.path).toEqual(['devices', 1, 'mount']);
+    plan.devices[1]!.mount = 'ceiling';
+    plan.devices[1]!.wallId = 'w1';
+    expect(PlanDocSchema.safeParse(plan).error?.issues[0]?.path).toEqual(['devices', 1, 'wallId']);
+    delete plan.devices[1]!.wallId;
+    plan.devices[0]!.variant = 'tube';
+    expect(PlanDocSchema.safeParse(plan).error?.issues[0]?.path).toEqual(['devices', 0, 'variant']);
+  });
+
+  it('gives every kind a domain list and a default mount helper', () => {
+    for (const k of DeviceKindSchema.options)
+      expect(DEVICE_KIND_DOMAINS[k].length).toBeGreaterThan(0);
+    expect(deviceMount({ kind: 'tv' })).toBe('wall');
+    expect(deviceMount({ kind: 'door' })).toBeUndefined();
+    expect(deviceMount({ kind: 'light', mount: 'wall' })).toBe('wall');
   });
 });
 

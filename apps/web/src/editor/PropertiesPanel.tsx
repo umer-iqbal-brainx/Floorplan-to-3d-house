@@ -8,6 +8,7 @@ import {
   VertexSection,
   WallSection,
 } from './panelItems';
+import { DeviceSection } from './panelDevices';
 import { AlignSection, PlanSection, ScaleSection } from './panelTools';
 import { looseRoomIds } from './roomLabels';
 import type { FloorRef } from './stairs';
@@ -19,9 +20,12 @@ interface Props {
   floors: readonly FloorRef[];
   floorId: string;
   hasUnderlay: boolean;
+  /** Entity ids linked on the other floors. */
+  linkedElsewhere: ReadonlySet<string>;
 }
 
-export function PropertiesPanel({ state, dispatch, floors, floorId, hasUnderlay }: Props) {
+export function PropertiesPanel(props: Props) {
+  const { state, dispatch, floors, floorId, hasUnderlay, linkedElsewhere } = props;
   const p = plan(state);
   const sel = state.selection;
   const loose = useMemo(() => looseRoomIds(p), [p]);
@@ -57,6 +61,19 @@ export function PropertiesPanel({ state, dispatch, floors, floorId, hasUnderlay 
         return <StairSection stair={stair} floors={floors} floorId={floorId} dispatch={dispatch} />;
       break;
     }
+    case 'device': {
+      const device = p.devices.find((d) => d.id === sel.id);
+      if (device)
+        return (
+          <DeviceSection
+            device={device}
+            plan={p}
+            linkedElsewhere={linkedElsewhere}
+            dispatch={dispatch}
+          />
+        );
+      break;
+    }
     case 'room': {
       const room = p.rooms.find((r) => r.id === sel.id);
       if (room) {
@@ -72,5 +89,5 @@ export function PropertiesPanel({ state, dispatch, floors, floorId, hasUnderlay 
       break;
     }
   }
-  return <PlanSection state={state} dispatch={dispatch} />;
+  return <PlanSection state={state} dispatch={dispatch} linkedElsewhere={linkedElsewhere} />;
 }

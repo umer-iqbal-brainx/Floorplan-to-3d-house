@@ -1,5 +1,5 @@
 /** Konva shapes for plan items. Each takes a plan->screen mapping and draws in screen pixels. */
-import type { Floor, Opening, Point, Room, Stair, Wall } from '@floorplan/plan-schema';
+import type { Device, Floor, Opening, Point, Room, Stair, Wall } from '@floorplan/plan-schema';
 import { Arrow, Circle, Group, Image as KImage, Line, Rect, Text } from 'react-konva';
 import type { CanvasColors } from './colors';
 import { add, centroid, signedArea } from './geom';
@@ -306,5 +306,152 @@ export function VertexHandle(props: { p: Point; S: ToScreen; selected: boolean; 
       strokeWidth={selected ? 2 : 1.25}
       hitStrokeWidth={10}
     />
+  );
+}
+
+/**
+ * Device marker, a fixed size on screen. The shape tells the kind (light: circle with rays,
+ * door sensor: rounded badge on the door, cover: square, sensor: diamond); a linked device is
+ * filled, an unlinked one hollow with a dashed outline, so state never relies on colour alone.
+ */
+export function DeviceShape(props: {
+  device: Device;
+  at: Point;
+  /** The wall a wall-mounted device hangs on: its marker turns to lie along the wall. */
+  wall?: Pick<Wall, 'a' | 'b'>;
+  S: ToScreen;
+  selected: boolean;
+  C: CanvasColors;
+}) {
+  const { device: d, at, wall, S, selected, C } = props;
+  const p = S(at);
+  let rotation = 0;
+  if (wall) {
+    const a = S(wall.a);
+    const b = S(wall.b);
+    rotation = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    // Keep markers upright-ish: a wall drawn right-to-left gives the same angle as left-to-right.
+    if (rotation > 90) rotation -= 180;
+    if (rotation <= -90) rotation += 180;
+  }
+  const linked = d.entityId !== null;
+  const ink = selected ? C.selection : linked ? C.deviceLinked : C.deviceUnlinked;
+  const body = {
+    fill: linked ? ink : C.sheet,
+    stroke: linked ? C.sheet : ink,
+    strokeWidth: linked ? 1.5 : 1.75,
+    dash: linked ? undefined : [3, 2],
+    listening: false,
+  };
+  const r = 6;
+  let shape;
+  const rays = (inner: number, outer: number, n: number, turn = 0) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = turn + (i * 2 * Math.PI) / n;
+      return (
+        <Line
+          key={i}
+          points={[
+            p.x + Math.cos(a) * inner,
+            p.y + Math.sin(a) * inner,
+            p.x + Math.cos(a) * outer,
+            p.y + Math.sin(a) * outer,
+          ]}
+          stroke={ink}
+          strokeWidth={1.5}
+          lineCap="round"
+          listening={false}
+        />
+      );
+    });
+  switch (d.kind) {
+    case 'light':
+      if (d.variant === 'tube') {
+        shape = (
+          <Rect x={p.x - 11} y={p.y - 3.5} width={22} height={7} cornerRadius={3.5} {...body} />
+        );
+        break;
+      }
+      shape = (
+        <>
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+            const a = (i * Math.PI) / 4;
+            return (
+              <Line
+                key={i}
+                points={[
+                  p.x + Math.cos(a) * (r + 2.5),
+                  p.y + Math.sin(a) * (r + 2.5),
+                  p.x + Math.cos(a) * (r + 5.5),
+                  p.y + Math.sin(a) * (r + 5.5),
+                ]}
+                stroke={ink}
+                strokeWidth={1.5}
+                lineCap="round"
+                listening={false}
+              />
+            );
+          })}
+          <Circle x={p.x} y={p.y} radius={r} {...body} />
+        </>
+      );
+      break;
+    case 'fan':
+      shape = (
+        <>
+          {rays(r - 1, r + 6, 4, Math.PI / 4)}
+          <Circle x={p.x} y={p.y} radius={r - 1.5} {...body} />
+        </>
+      );
+      break;
+    case 'ac':
+      shape = <Rect x={p.x - 10} y={p.y - 4.5} width={20} height={9} cornerRadius={2} {...body} />;
+      break;
+    case 'tv':
+      shape = (
+        <>
+          <Line
+            points={[p.x - 4, p.y + 8.5, p.x + 4, p.y + 8.5]}
+            stroke={ink}
+            strokeWidth={1.5}
+            lineCap="round"
+            listening={false}
+          />
+          <Rect x={p.x - 9} y={p.y - 6} width={18} height={12} cornerRadius={1.5} {...body} />
+        </>
+      );
+      break;
+    case 'switch':
+      shape = <Rect x={p.x - 4.5} y={p.y - 6} width={9} height={12} cornerRadius={2} {...body} />;
+      break;
+    case 'door':
+      shape = <Rect x={p.x - 9} y={p.y - 6} width={18} height={12} cornerRadius={6} {...body} />;
+      break;
+    case 'cover':
+      shape = <Rect x={p.x - r} y={p.y - r} width={2 * r} height={2 * r} {...body} />;
+      break;
+    case 'sensor':
+      shape = (
+        <Line
+          points={[p.x, p.y - r - 1.5, p.x + r + 1.5, p.y, p.x, p.y + r + 1.5, p.x - r - 1.5, p.y]}
+          closed
+          {...body}
+        />
+      );
+      break;
+  }
+  return (
+    <Group>
+      {selected && <Circle x={p.x} y={p.y} radius={15} fill={C.selectionWash} listening={false} />}
+      {rotation ? (
+        <Group x={p.x} y={p.y} offsetX={p.x} offsetY={p.y} rotation={rotation}>
+          {shape}
+        </Group>
+      ) : (
+        shape
+      )}
+      {/* Hit target for selecting and dragging. */}
+      <Circle name="device" id={d.id} x={p.x} y={p.y} radius={12} fill="transparent" />
+    </Group>
   );
 }

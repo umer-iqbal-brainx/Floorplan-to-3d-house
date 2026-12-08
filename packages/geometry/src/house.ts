@@ -1,6 +1,7 @@
-import type { Device, Floor, Point, Project, Wall } from '@floorplan/plan-schema';
+import type { Floor, Point, Project, Wall } from '@floorplan/plan-schema';
 import * as THREE from 'three';
 import { createMaterials, type HouseMaterials } from './materials.js';
+import { deviceParts, DEVICE_PREFIX } from './devices.js';
 import { TriangleSoup, makeGroup, makeMesh } from './mesh.js';
 import { labelToken, NameRegistry } from './names.js';
 import { doorLeaves, hasLeaf, swingNormal, windowPane } from './openings.js';
@@ -36,13 +37,6 @@ export const CEILING_THICKNESS_M = 0.02;
 export const ROOM_FLOOR_LIFT_M = 0.005;
 /** Upper slabs and ceilings stop this far inside the outer wall face (hidden, no z-fighting). */
 const INSET_M = 0.01;
-
-const DEVICE_SIZE: Record<Exclude<Device['kind'], 'door'>, [number, number, number]> = {
-  light: [0.2, 0.06, 0.2],
-  sensor: [0.08, 0.08, 0.08],
-  cover: [0.08, 0.08, 0.08],
-};
-const DEVICE_PREFIX = { light: 'Light', sensor: 'Sensor', cover: 'Cover' } as const;
 
 interface RoomSlot {
   group: THREE.Group;
@@ -311,30 +305,37 @@ function buildFloor(
   }
 
   // Device placeholders the card can bind to (door devices bind to the door leaf instead).
+  const wallById = new Map(walls.map((w) => [w.id, w]));
   for (const d of floor.plan.devices) {
     if (d.kind === 'door') continue;
     const slot = slotById.get(d.roomId) ?? fallback();
-    const [sx, sy, sz] = DEVICE_SIZE[d.kind];
-    const p = add(d.position, floor.offset);
-    const yTop = d.kind === 'light' ? ceilBottom - 0.01 : elev + 1.5 + sy;
-    const soup = new TriangleSoup();
-    soup.prism(
-      [
-        { x: p.x - sx / 2, y: p.y - sz / 2 },
-        { x: p.x + sx / 2, y: p.y - sz / 2 },
-        { x: p.x + sx / 2, y: p.y + sz / 2 },
-        { x: p.x - sx / 2, y: p.y + sz / 2 },
-      ],
-      yTop - sy,
-      yTop,
-    );
+    const parts = deviceParts(d, {
+      elev,
+      ceilBottom,
+      offset: floor.offset,
+      walls: wallById,
+      roomPolygon: slot.polygon,
+    });
+    const name = names.next(`${DEVICE_PREFIX[d.kind]}_${slot.token}`);
     slot.group.add(
-      makeMesh(names.next(`${DEVICE_PREFIX[d.kind]}_${slot.token}`), 'device', soup, mats.device, {
+      makeMesh(name, 'device', parts.body.soup, mats.devices[parts.body.finish], {
         deviceId: d.id,
         kind: d.kind,
         entityId: d.entityId,
       }),
     );
+    // Inert details (canopy, bezel, stand...): new sibling nodes, never bound by the card.
+    for (const part of parts.details) {
+      slot.group.add(
+        makeMesh(
+          names.unique(`${name}_${part.name}`),
+          'deviceDetail',
+          part.soup,
+          mats.devices[part.finish],
+          { partOf: d.id },
+        ),
+      );
+    }
   }
   return group;
 }

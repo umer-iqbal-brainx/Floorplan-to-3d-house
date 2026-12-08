@@ -1,0 +1,41 @@
+type: 'custom:floor3d-card'
+name: 'Two floor house'
+path: /local/floorplan3d/3f1c2b4a-8d9e-4f00-a1b2-c3d4e5f60718/
+objfile: 'home.glb?v=0123456789ab'
+backgroundColor: '#202428'
+globalLightPower: 0.3
+header: 'yes'
+editModeNotifications: 'yes'
+click: 'yes'
+camera_position:
+  x: -0.15
+  'y': 16.48
+  z: 6.27
+camera_target:
+  x: -0.15
+  'y': 0
+  z: -8.15
+entities:
+  - entity: light.living_room
+    type3d: light
+    object_id: Light_LivingRoom_01
+    light:
+      lumens: 800
+      distance: 8
+      decay: 2
+      vertical_alignment: bottom
+      shadow: 'no'
+  - entity: light.living_room
+    type3d: gesture
+    object_id: Light_LivingRoom_01_Base
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: binary_sensor.front_door
+    type3d: door
+    object_id: Door_LivingRoom_01
+    door:
+      doortype: swing
+      side: left
+      direction: outer
+      degrees: 90

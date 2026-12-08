@@ -76,6 +76,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-floorplan}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-local-only}
       MINIO_BUCKET: ${MINIO_BUCKET:-floorplan}
+      # HA credential vault key (infra/.env, never committed). Empty disables the HA connection.
+      HA_TOKEN_KEY: ${HA_TOKEN_KEY:-}
+      HA_VAULT_HOSTS: ${HA_VAULT_HOSTS:-}
     ports:
       - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
     depends_on:

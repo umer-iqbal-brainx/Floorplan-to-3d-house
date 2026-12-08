@@ -7,6 +7,7 @@
 import type { PlanDoc, Point } from '@floorplan/plan-schema';
 import type Konva from 'konva';
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { moveDevice, syncDevices } from './devices';
 import { dist, sub } from './geom';
 import { doc, snapFor, snapVertexDrag, type Action, type EditorState } from './model';
 import { moveOpening } from './openings';
@@ -24,6 +25,7 @@ export type Drag =
   | { kind: 'pan'; last: Point }
   | { kind: 'vertex'; from: Point; to: Point }
   | { kind: 'opening'; id: string; point: Point }
+  | { kind: 'device'; id: string; point: Point }
   | { kind: 'stair'; id: string; start: Point; delta: Point }
   | { kind: 'underlay'; start: Point; delta: Point }
   | { kind: 'none' };
@@ -73,6 +75,7 @@ function followDrag(
       return { ...drag, to: snapVertexDrag(s, drag.from, input).point };
     }
     case 'opening':
+    case 'device':
       return { ...drag, point: raw };
     case 'stair':
     case 'underlay':
@@ -89,6 +92,8 @@ function commitDrag(drag: Drag, s: EditorState): Action | null {
       return { type: 'moveVertex', from: drag.from, to: drag.to };
     case 'opening':
       return { type: 'moveOpening', id: drag.id, point: drag.point };
+    case 'device':
+      return { type: 'moveDevice', id: drag.id, point: drag.point };
     case 'stair':
       return { type: 'moveStair', id: drag.id, delta: drag.delta };
     case 'underlay':
@@ -216,6 +221,12 @@ export function useCanvasPointer(opts: Options) {
       dispatch({ type: 'select', selection: { kind: 'opening', id } });
       return start({ kind: 'opening', id, point: raw }, false);
     }
+    if (name === 'device') {
+      dispatch({ type: 'select', selection: { kind: 'device', id } });
+      // Door sensors stay on their door: select only.
+      const isDoor = doc(state).plan.devices.find((d) => d.id === id)?.kind === 'door';
+      return start(isDoor ? { kind: 'none' } : { kind: 'device', id, point: raw }, false);
+    }
     if (name === 'stair') {
       dispatch({ type: 'select', selection: { kind: 'stair', id } });
       return start({ kind: 'stair', id, start: raw, delta: { x: 0, y: 0 } }, false);
@@ -248,8 +259,10 @@ export function useCanvasPointer(opts: Options) {
   const d = doc(state);
   const drag = press?.moved ? press.drag : null;
   let shown: PlanDoc = d.plan;
-  if (drag?.kind === 'vertex') shown = moveVertex(shown, drag.from, drag.to);
-  if (drag?.kind === 'opening') shown = moveOpening(shown, drag.id, drag.point);
+  if (drag?.kind === 'vertex') shown = syncDevices(moveVertex(shown, drag.from, drag.to));
+  // Door sensors follow their opening during the drag, as they will on drop.
+  if (drag?.kind === 'opening') shown = syncDevices(moveOpening(shown, drag.id, drag.point));
+  if (drag?.kind === 'device') shown = moveDevice(shown, drag.id, drag.point);
   if (drag?.kind === 'stair') shown = moveStair(shown, drag.id, drag.delta);
   const offset = drag?.kind === 'underlay' ? sub(d.offset, drag.delta) : d.offset;
 

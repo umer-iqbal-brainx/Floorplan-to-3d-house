@@ -51,6 +51,9 @@ export interface CanvasColors {
   underlay: string;
   /** In-progress drawing, snap markers and dimension tags. */
   draft: string;
+  /** Device markers: linked to a Home Assistant entity (filled) or not yet (hollow, dashed). */
+  deviceLinked: string;
+  deviceUnlinked: string;
   handle: string;
   handleStroke: string;
   imageOpacity: number;
@@ -79,6 +82,8 @@ export function canvasColors(t: (name: TokenName) => string): CanvasColors {
     stairLine: t('graphite'),
     underlay: t('underlay'),
     draft: t('primary'),
+    deviceLinked: t('primary'),
+    deviceUnlinked: t('graphite'),
     handle: t('sheet'),
     handleStroke: t('ink'),
     imageOpacity: Number.isFinite(opacity) ? opacity : 0.55,

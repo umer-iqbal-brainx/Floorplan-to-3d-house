@@ -1,7 +1,8 @@
 import type { PlanDoc, Project, Roof, Scale, Vec2 } from '@floorplan/plan-schema';
-import { type DragEvent, useCallback, useState } from 'react';
+import { type DragEvent, useCallback, useMemo, useState } from 'react';
 import { PlanEditor } from '../editor';
 import { ExportPanel } from '../export/ExportPanel';
+import { PushPanel } from '../ha';
 import { prepareUpload } from '../upload/prepareUpload';
 import { HouseViewer } from '../viewer';
 import { SectionStack } from './SectionStack';
@@ -103,6 +104,16 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const underlay = active ? floors.find((f) => f.index === active.index - 1) : undefined;
   const { changePlan } = p;
   const activeFloorId = active?.id;
+  // Entities linked on the other floors: entity suggestions on this floor leave them out.
+  const linkedElsewhere = useMemo(
+    () =>
+      new Set(
+        (project?.floors ?? [])
+          .filter((f) => f.id !== activeFloorId)
+          .flatMap((f) => f.plan.devices.flatMap((d) => (d.entityId ? [d.entityId] : []))),
+      ),
+    [project?.floors, activeFloorId],
+  );
 
   const onEditorChange = useCallback(
     (plan: PlanDoc, scale?: Scale, offset?: Vec2) => {
@@ -316,7 +327,8 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
         </section>
 
-        <ExportPanel project={project} />
+        <ExportPanel project={project} flushSaves={p.flushSaves} />
+        <PushPanel project={project} />
       </aside>
 
       <div className="main">
@@ -354,6 +366,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                 underlay={underlay}
                 imageUrl={active.imageUrl ?? undefined}
                 floors={floors.map((f) => ({ id: f.id, name: f.name, index: f.index }))}
+                linkedElsewhere={linkedElsewhere}
                 onChange={onEditorChange}
               />
             </div>

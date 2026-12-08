@@ -129,3 +129,47 @@
     transition: none;
   }
 }
+
+/* Home Assistant package: its own block under the downloads, ruled off like a drawing's notes. */
+.export-ha {
+  display: grid;
+  gap: var(--fp-space-2);
+  padding-top: var(--fp-space-3);
+  border-top: 1px solid var(--fp-color-rule);
+}
+
+.export-ha h3 {
+  margin: 0;
+  font-size: var(--fp-text-md);
+  font-weight: var(--fp-weight-bold);
+  line-height: var(--fp-leading-tight);
+  color: var(--fp-color-ink);
+}
+
+.export-ha-text {
+  margin: 0;
+  line-height: var(--fp-leading-body);
+}
+
+.export-ha-devices {
+  margin: 0;
+  padding-left: var(--fp-space-2);
+  border-left: 3px solid var(--fp-color-primary);
+  font-size: var(--fp-text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--fp-color-ink);
+}
+
+.export-ha-devices[data-empty='true'] {
+  border-left-color: var(--fp-color-rule-strong);
+  color: var(--fp-color-graphite);
+}
+
+.export-ha .btn {
+  min-height: 40px;
+}
+
+.export-ha .btn:focus-visible {
+  outline: none;
+  box-shadow: var(--fp-focus-ring);
+}
