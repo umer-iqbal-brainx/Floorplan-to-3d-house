@@ -153,7 +153,9 @@ describe('pushToHa', () => {
     };
     expect(card.objfile).toBe('home.glb?v=v1');
     // Links come from the project: the stale one is gone, the fixture's light and door are in.
-    expect(card.entities.map((e) => e.entity).sort()).toEqual([
+    // A device can have several entries (the light, plus a click gesture on its base), so
+    // compare the distinct entities.
+    expect([...new Set(card.entities.map((e) => e.entity))].sort()).toEqual([
       'binary_sensor.front_door',
       'light.living_room',
     ]);
@@ -168,7 +170,8 @@ describe('pushToHa', () => {
     const { deps, state } = fakeHa({ entities: ['light.living_room'] });
     const result = await pushToHa(house, 'floorplan-3d', deps);
     const card = state.config!.views![0]!.cards![0]! as { entities: { entity: string }[] };
-    expect(card.entities.map((e) => e.entity)).toEqual(['light.living_room']);
+    // Only the light is left: its light entry and the click gesture on its base.
+    expect(new Set(card.entities.map((e) => e.entity))).toEqual(new Set(['light.living_room']));
     expect(result.missingEntities).toEqual(['binary_sensor.front_door']);
   });
 

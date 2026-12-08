@@ -48,13 +48,16 @@ describe('buildHaPackage', () => {
     expect(card.objfile).toBe(`home.glb?v=${pkg.version}`);
     expect(card.entities.map((e) => [e.entity, e.object_id])).toEqual([
       ['light.living_room', 'Light_LivingRoom_01'],
+      // Click gesture on the light's base mesh (a click on any part toggles the light).
+      ['light.living_room', 'Light_LivingRoom_01_Base'],
       ['binary_sensor.front_door', 'Door_LivingRoom_01'],
     ]);
 
     const readme = strFromU8(files['README.txt']!);
     expect(readme).toContain(`/config/www/floorplan3d/${ID}/home.glb`);
     expect(readme).toContain('HACS');
-    expect(readme).toContain('  - light.living_room');
+    // Listed once, though the card binds it twice.
+    expect(readme.match(/ {2}- light\.living_room$/gm)).toHaveLength(1);
     expect(readme).not.toContain('exported with ceilings');
     expect(readme).not.toMatch(/—/); // no em dashes (org rule)
   });
