@@ -752,6 +752,12 @@ select {
     flex: 1 0 320px;
   }
 
+  /* Room for the drawing area with the properties panel under it (narrow plan pane). */
+  .pane-plan,
+  .panes[data-folded] .pane-plan {
+    flex: 1 0 640px;
+  }
+
   .panes > .rail,
   .workspace > .rail {
     flex-direction: row;
@@ -766,7 +772,7 @@ select {
   }
 
   /* Folding arrows point the way the pane now moves: up and down when stacked. */
-  .panes .fold-btn svg,
+  .pane > .pane-toolbar > .fold-btn svg,
   .panes > .rail .rail-icon svg {
     rotate: 90deg;
   }

@@ -186,6 +186,7 @@
   flex: 1;
   display: flex;
   min-height: 0;
+  overflow: hidden;
 }
 
 .pe-canvas {
@@ -528,4 +529,57 @@
 .pe-choice .pe-kind {
   justify-content: center;
   min-height: 32px;
+}
+
+/* Narrow plan pane: the properties panel moves under the drawing area, with no splitter. */
+@container (max-width: 560px) {
+  .pe-body {
+    flex-direction: column;
+  }
+
+  .pe-body > .splitter {
+    display: none;
+  }
+
+  .pe-canvas {
+    min-width: 0;
+    min-height: 240px;
+  }
+
+  .pe-side {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-height: 45%;
+  }
+
+  .pe-panel {
+    border-left: none;
+    border-top: 1px solid var(--fp-color-rule);
+  }
+
+  .pe-body > .rail {
+    flex-direction: row;
+    width: auto;
+    min-height: 40px;
+    padding: 0 var(--fp-space-2);
+    border-left: none;
+    border-top: 1px solid var(--fp-color-rule);
+  }
+
+  .pe-body > .rail .rail-label {
+    writing-mode: horizontal-tb;
+  }
+
+  .pe-side-fold svg,
+  .pe-body > .rail .rail-icon svg {
+    rotate: 90deg;
+  }
+
+  /* The status line wraps into a tall block here: stack the hint over the counts. */
+  .pe-status {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding-block: var(--fp-space-1);
+  }
 }

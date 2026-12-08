@@ -1,11 +1,11 @@
 ---
-diff_hash: 8edd094d20f8a3a573c8fd67d466cb158debf9649d257fdead13e2dbe9f0dced
-reviewed_at: 2026-12-08T17:19:05Z
+diff_hash: 04997ba8137aca1b819c42ce4654904c028bde3750522d57443c171c6e2ce1e0
+reviewed_at: 2026-12-08T17:27:07Z
 ---
 
 ## Summary
 
-Resizable, foldable panes for the project screen (React stack, `apps/web`). Adds a shared `Splitter` (WAI-ARIA window splitter), `FoldButton` and `Rail` components; wires them into `ProjectWorkspace` (project sidebar, plan / 3D split) and `PlanEditor` (properties panel), backed by the existing persisted `useLayout` store. The plan editor stays mounted when folded with its shortcuts disabled; the 3D viewer redraws synchronously on resize to avoid blank frames; grid layouts move to flex driven by CSS custom properties. Hooks are called before the early return, effects clean up, and no security-relevant surface is touched. Findings are limited to drag-end state sync and a few inconsistent limits/labels.
+CSS-only change (React stack, `apps/web`). Adds a `@container (max-width: 560px)` block to the plan editor so that, in a narrow plan pane, the properties panel stacks under the drawing area (splitter hidden, rail and fold arrows rotated, status line stacked). Clips `.pe-body` overflow. In `styles.css`, narrows the stacked-pane arrow rotation selector to the pane toolbar fold button (so the properties-panel fold button is no longer double-rotated by the viewport rule) and gives the plan pane a 640px basis on phone widths so the stacked editor has room. No security-relevant surface. One layout gap: the 640px height is tied to the viewport breakpoint, but the narrow-pane layout is tied to the container width, and the two do not line up between 761px and 1000px.
 
 ## Findings
 
@@ -14,33 +14,14 @@ Resizable, foldable panes for the project screen (React stack, `apps/web`). Adds
 ### High (0)
 
 ### Medium (1)
-- **apps/web/src/layout/Splitter.tsx:73** — Drag end can leave the pane at a size that differs from the saved layout. *(correctness)*
+- **apps/web/src/styles.css:796** — The plan pane only gets the taller 640px basis at viewport widths of 760px or less, but the editor switches to the stacked layout whenever the plan pane is 560px or narrower, which also happens between 761px and 1000px. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: During a drag, `onPreview` writes the CSS variable (`--ws-sidebar`, `--pe-panel-w`, `--plan-share`) straight to the DOM from a rAF. `end()` cancels the pending frame and only calls `onCommit` when `d.last !== d.size`. If the user drags away and back to the start width, the last preview frame (the start width) can be cancelled on release and no commit runs. The DOM keeps an intermediate value, and React does not rewrite it because the `style` prop value did not change. The same happens when `onCommit` clamps to the value already in state. The pane then shows one width while the layout (and `aria-valuenow`) says another, until something else changes that value. Fix: in `end()`, call `props.onPreview(d.last)` synchronously before the commit check, or restore the committed value when nothing is committed.
+  - ai_reasoning: Between 761px and 1000px the sidebar stays beside the panes (288px default, up to 480px) while the plan and 3D panes stack, so the plan pane is about 450 to 700px wide and often hits the `@container (max-width: 560px)` rule in `editor.css:535`. In that band the plan pane keeps `flex: 1 0 320px` from the 1000px media block. The stacked editor needs about 44 (pane toolbar) + editor toolbar + 240 (`.pe-canvas` min-height) + the stacked status line, which is more than 320px. `.pe-side` (`flex: 0 1 auto`, `min-height: 0`) is the only item that can shrink, and `.pe-body` now has `overflow: hidden`, so the properties panel gets squeezed to little or no height and becomes effectively unusable. Example: a 900x768 window with the default sidebar. Fix: give the plan pane enough height whenever the panes are stacked (move the 640px basis into the 1000px block, or use a `:has()`/container-based rule), or lower the canvas min-height so the panel keeps space.
 
-### Low (3)
-- **apps/web/src/layout/Splitter.tsx:112** — `pointercancel` commits the drag instead of reverting it. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `onPointerCancel` and `onLostPointerCapture` both go through `end()`, which commits `d.last`. A cancelled pointer (the browser takes over the gesture, or a system interruption) saves whatever width the pointer had reached. That is rare with `touch-action: none`, but it is usually better to restore `d.size` via `onPreview` on cancel and commit only on `pointerup`.
-- **apps/web/src/editor/editor.css:216** — CSS minimums don't match the JS limits for the properties panel and canvas. *(consistency)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `.pe-side` has `min-width: 200px`, but `PANEL.min` is 220. `.pe-canvas` (line 194) has `min-width: 160px`, but `MIN_CANVAS_PX` is 240. When the body is narrow, flex can shrink the panel below 220. `measure()` then reports `size` below `min`, so the first pointer move or arrow press jumps the panel to 220. Align the CSS values with the constants, or derive one from the other.
-- **apps/web/src/layout/Splitter.tsx:171** — Rail tooltip lowercases the whole label, including user content. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `title={`Show ${props.label.toLowerCase()}`}` turns "Plan: Ground Floor" into "Show plan: ground floor" and "3D model" into "Show 3d model". Lowercase only the first character, or pass the tooltip text in explicitly.
+### Low (0)
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deletion of previous review; not reviewed)
-- apps/web/src/editor/PlanEditor.tsx
 - apps/web/src/editor/editor.css
-- apps/web/src/editor/keys.ts
-- apps/web/src/layout/Splitter.tsx
-- apps/web/src/layout/layout.css
-- apps/web/src/layout/layoutState.ts
-- apps/web/src/projects/ProjectWorkspace.tsx
 - apps/web/src/styles.css
-- apps/web/src/viewer/HouseViewer.tsx
+- .code-reviews/brainx-review.md (deletion of the previous review file; not reviewed)
