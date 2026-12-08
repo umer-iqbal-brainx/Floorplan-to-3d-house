@@ -1,10 +1,8 @@
-/**
- * Stand-in for the Home Assistant entity picker owned by m3-connect (ticket M3-B). Same export
- * name and props; on merge, m3-connect's `ha/EntityPicker.tsx` and `ha/index.ts` replace these.
- * Plain typed entity id, validated against HA_ENTITY_ID, committed on Enter or blur.
- */
 import { type DeviceKind, HA_ENTITY_ID } from '@floorplan/plan-schema';
-import { useId, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type HaEntity, NO_AREA, entityFitsKind, groupEntities, matchesQuery } from './entities';
+import { useHa } from './useHa';
+import './ha.css';
 
 export interface EntityPickerProps {
   kind: DeviceKind;
@@ -27,53 +25,241 @@ const PLACEHOLDER: Record<DeviceKind, string> = {
   door: 'binary_sensor.front_door',
 };
 
+const KIND_HINT: Record<DeviceKind, string> = {
+  light: 'lights',
+  fan: 'fans',
+  ac: 'air conditioners',
+  tv: 'TVs and media players',
+  switch: 'switches',
+  sensor: 'sensors',
+  cover: 'covers',
+  door: 'door sensors',
+};
+
+const MAX_OPTIONS = 200;
+
+/**
+ * Searchable Home Assistant entity picker for a device. Lists entities that fit the device kind,
+ * grouped by area, with friendly names. Without a connection it is a plain entity id field.
+ * Any valid typed id is accepted, so a link can point at an entity HA does not show yet.
+ */
 export function EntityPicker({ kind, value, onChange, id }: EntityPickerProps) {
+  const { status, entities } = useHa();
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
-  const errorId = `${autoId}-error`;
-  const [text, setText] = useState(value ?? '');
+  const listId = `${autoId}-list`;
+  const hintId = `${autoId}-hint`;
+  const [query, setQuery] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  /** The user moved the highlight with the arrows or the mouse since the list opened. */
+  const [chose, setChose] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const commit = () => {
-    const next = text.trim();
-    if (next === '') {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const connected = status.state === 'connected' && entities.list !== null;
+  const all = useMemo(
+    () => (entities.list ?? []).filter((e) => entityFitsKind(e, kind)),
+    [entities.list, kind],
+  );
+  const current = value ? all.find((e) => e.entityId === value) : undefined;
+  const text = query ?? value ?? '';
+
+  const groups = useMemo(() => {
+    const q = query ?? '';
+    return groupEntities(all.filter((e) => matchesQuery(e, q)).slice(0, MAX_OPTIONS));
+  }, [all, query]);
+  const flat = useMemo(() => groups.flatMap((g) => g.entities), [groups]);
+  const showList = open && connected;
+
+  useEffect(() => {
+    if (!showList) return;
+    const el = listRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [active, showList]);
+
+  const pick = (e: HaEntity) => {
+    setQuery(null);
+    setOpen(false);
+    setError(null);
+    if (e.entityId !== value) onChange(e.entityId);
+  };
+
+  /** Commits typed text: empty unlinks, a valid id links, anything else shows an error. */
+  const commitTyped = () => {
+    if (query === null) return;
+    const typed = query.trim();
+    if (typed === '') {
+      setQuery(null);
       setError(null);
       if (value !== undefined) onChange(undefined);
       return;
     }
-    if (!HA_ENTITY_ID.test(next)) {
-      setError(`Use an entity id like ${PLACEHOLDER[kind]}.`);
+    if (!HA_ENTITY_ID.test(typed)) {
+      setError(`Not an entity id. Use domain.name, like ${PLACEHOLDER[kind]}.`);
       return;
     }
+    setQuery(null);
     setError(null);
-    setText(next);
-    if (next !== value) onChange(next);
+    if (typed !== value) onChange(typed);
   };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!connected) return;
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setChose(true);
+      setActive((i) => (flat.length ? (i + step + flat.length) % flat.length : 0));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      // A complete typed id wins; otherwise the highlighted option; otherwise validate the text.
+      const typed = query?.trim() ?? '';
+      const choice = showList ? flat[active] : undefined;
+      if (choice && !HA_ENTITY_ID.test(typed) && typed !== '') pick(choice);
+      // Nothing typed: only an option the user highlighted replaces the current link.
+      else if (choice && query === null && chose) pick(choice);
+      else {
+        commitTyped();
+        setOpen(false);
+      }
+    } else if (e.key === 'Escape') {
+      if (open) {
+        e.stopPropagation();
+        setOpen(false);
+      } else {
+        setQuery(null);
+        setError(null);
+      }
+    } else if (e.key === 'Tab') {
+      setOpen(false);
+    }
+  };
+
+  const activeOptionId = showList && flat[active] ? optionId(listId, flat[active]) : undefined;
+
+  let hint: string;
+  if (connected) {
+    hint = all.length
+      ? current
+        ? `${current.name}${current.areaName ? `, in ${current.areaName}` : ''}`
+        : `${all.length} ${KIND_HINT[kind]} in Home Assistant. Type to search, or enter an id.`
+      : `Home Assistant has no ${KIND_HINT[kind]}. Enter an id to link one later.`;
+    if (value && !current) hint = 'Not found in Home Assistant. Check the id.';
+  } else if (status.state === 'connecting' || status.state === 'loading' || entities.loading) {
+    hint = 'Loading entities from Home Assistant...';
+  } else {
+    hint = 'Not connected to Home Assistant. Type the entity id.';
+  }
+
   return (
-    <>
+    <div className="ha-picker" data-open={showList}>
       <input
         id={inputId}
-        type="text"
-        value={text}
-        placeholder={PLACEHOLDER[kind]}
-        spellCheck={false}
-        autoComplete="off"
+        className="input ha-picker-input"
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={activeOptionId}
+        aria-describedby={hintId}
         aria-invalid={error !== null}
-        aria-describedby={error ? errorId : undefined}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') {
-            setText(value ?? '');
-            setError(null);
-          }
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={PLACEHOLDER[kind]}
+        value={text}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+          setOpen(true);
+          setError(null);
         }}
+        onFocus={() => {
+          if (!connected) return;
+          setChose(false);
+          setOpen(true);
+        }}
+        onClick={() => connected && setOpen(true)}
+        onBlur={(e) => {
+          if (listRef.current?.contains(e.relatedTarget as Node | null)) return;
+          setOpen(false);
+          commitTyped();
+        }}
+        onKeyDown={onKeyDown}
       />
-      {error && (
-        <span id={errorId} role="alert" className="pe-entity-error">
-          {error}
-        </span>
-      )}
-    </>
+      {value ? (
+        <button
+          type="button"
+          className="ha-picker-clear"
+          aria-label="Unlink entity"
+          onClick={() => {
+            setQuery(null);
+            setError(null);
+            onChange(undefined);
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2" />
+          </svg>
+        </button>
+      ) : null}
+      <p id={hintId} className="ha-picker-hint" data-error={error !== null} aria-live="polite">
+        {error ?? hint}
+      </p>
+      <div
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label={`Home Assistant ${KIND_HINT[kind]}`}
+        className="ha-picker-list"
+        hidden={!showList}
+        tabIndex={-1}
+      >
+        {flat.length === 0 ? (
+          <p className="ha-picker-empty">
+            No {KIND_HINT[kind]} match. Press Enter to use the id as typed.
+          </p>
+        ) : (
+          groups.map((g) => (
+            <div key={g.key} role="group" aria-labelledby={`${listId}-${g.key}`}>
+              <p id={`${listId}-${g.key}`} className="ha-picker-group">
+                {g.label}
+              </p>
+              {g.entities.map((e) => {
+                const i = flat.indexOf(e);
+                return (
+                  <div
+                    key={e.entityId}
+                    id={optionId(listId, e)}
+                    role="option"
+                    aria-selected={e.entityId === value}
+                    data-active={i === active}
+                    className="ha-picker-option"
+                    onMouseDown={(ev) => ev.preventDefault()}
+                    onMouseEnter={() => {
+                      setActive(i);
+                      setChose(true);
+                    }}
+                    onClick={() => pick(e)}
+                  >
+                    <span className="ha-picker-name">{e.name}</span>
+                    <span className="ha-picker-meta">
+                      {e.entityId}
+                      {e.areaName ? null : <span className="sr-only">, {NO_AREA}</span>}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
   );
 }
+
+const optionId = (listId: string, e: HaEntity) => `${listId}-${e.entityId.replace(/\./g, '-')}`;

@@ -1,52 +1,78 @@
 ---
-diff_hash: 8388c1d758a0d404ef7702563378830b3694f0c2358d965a2d101688b9d058ac
-reviewed_at: 2026-12-08T11:13:21Z
+diff_hash: 919846590a35b47982c4c394ac663749ed53dc8a0a78eecc0f83089b9b129a02
+reviewed_at: 2026-12-08T11:26:01Z
 ---
 
 ## Summary
 
-M3-A appliance devices. `plan-schema` adds kinds `fan`, `ac`, `tv`, `switch`, optional `mount` (`ceiling`/`wall`/`floor`), `wallId` and light `variant` (`bulb`/`tube`), with cross-field validation and `DEVICE_KIND_DOMAINS` (for the m3-connect picker). `geometry` moves placeholder sizing into a new `devices.ts` (wall devices sit on the wall face, fans are two crossed blades). `ha-card` binds fans with `type3d: rotate` and AC/TV/switch/binary sensors with `type3d: color`; wall lights use `vertical_alignment: middle`. The editor gains mount/fitting pickers, wall placement and dragging, `setDeviceMount`/`setDeviceVariant` actions, and `syncDoorDevices` becomes `syncDevices` (keeps wall devices on their wall, falls back when the wall is deleted). Docs updated. The previous review file deletion is part of the staged set.
+M3-B Home Assistant connect and one-click push. The API gets an `ha` module: a single-row `ha_connection` vault (migration + entity), AES-256-GCM encryption with the HA URL as AAD (`vault.crypto.ts`), `HA_TOKEN_KEY` / `HA_VAULT_HOSTS` config, and a `SameOriginGuard` (allowed Host/Origin hostnames, `X-Floorplan-Client` header, `Sec-Fetch-Site`). `plan-schema` adds the shared vault schemas (`HaUrlSchema`, `HaCredentialsSchema`). The web app adds `home-assistant-js-websocket` 9.8.1 (pinned), a shared `HaClient` (token or HA login with PKCE, reconnect, revoke on disconnect), the `#/ha` connect page, a real searchable `EntityPicker` replacing the stand-in, and a sidebar `PushPanel` that checks the integration, exports the GLB, uploads it and adds or replaces the floor3d-card (`lovelace.ts`, `push.ts`). Docs, env examples and docker-compose updated; unit and Testcontainers e2e tests cover the vault, the guard and the push flow.
 
-Stack: no marker at the monorepo root; `apps/web` is React (react.md applied to `apps/web`), packages reviewed with the general criteria. No security concerns: no new inputs cross a trust boundary beyond the schema, which validates the new fields.
+Stack: no marker at the monorepo root; `apps/api` is NestJS (nestjs.md criteria), `apps/web` is React (react.md criteria), packages reviewed with the general criteria. Frontend and backend are in the same repo and the vault contract is shared through `plan-schema`, so web and API agree on it. Security looks careful: the credential never appears in logs, error bodies or the status route; the validation errors do not echo values; the guard holds up behind both the Vite proxy (keeps Host) and nginx (`proxy_set_header Host $host`). The app having no login while it hands out an admin HA token is a known, documented risk (docs/ha-connect.md, Security), not raised as a finding. The existing `brainx-review.md` belonged to the committed diff 35f295b, so this is a fresh review that replaces it.
 
 ## Findings
 
 ### Critical (0)
 
 ### High (1)
-- **apps/web/src/editor/devices.ts:364** — `syncDevices` re-derives a wall device's side from its stored position (`faceSpot(w, d.position)`), so moving a wall toward the device's room by at least half its thickness flips the device to the other face. *(correctness)*
+- **apps/web/src/ha/EntityPicker.tsx:110** — Pressing Enter in a picker that already has a linked entity silently relinks the device to the first entity in the list. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: `faceSpot` picks the side by the sign of `(p - a) · left`. Example: wall (0,0)-(4,0), 0.15 m thick, TV stored at (2, 0.075) on the north (room) side. Drag the wall to y = 0.2: the stored point is now south of the centreline, so the TV is snapped to y = 0.125 on the south face, outside its room, while `roomId` still names the north room. `geometry/src/devices.ts:128` uses the same side test, so the 3D placeholder and the HA card also show it on the wrong side. The new test only moves the wall away from the room (y = -0.5), which hides this. Fix: choose the face whose probe lands in `d.roomId` (as `roomOffFace` does on placement), or keep the side from the pre-edit wall, and add a test that moves the wall into the room.
+  - ai_reasoning: Focus opens the list (`onFocus` sets `open`), `active` starts at 0 and is never set to the current value, and `query` is null until the user types. So `choice && query === null` is true and `pick(flat[0])` runs. Example: a light linked to `light.porch`; the user tabs into the field and presses Enter, and the link changes to the alphabetically first light (`Kitchen light`). The only sign is the hint text. Fix: when `query === null`, keep the current value on Enter (just close the list), or start `active` at the index of `value` in `flat`.
 
 ### Medium (0)
 
-### Low (1)
-- **apps/web/src/editor/canvasShapes.tsx:358** — Wall-mounted markers (tube light, AC, TV, switch) are always drawn axis-aligned, so on a vertical wall the 22 px tube / 20 px AC marker lies across the wall instead of along it; the 3D placeholder is oriented along the wall. *(consistency)*
+### Low (2)
+- **apps/web/src/ha/client.ts:86** — `connectWithToken` (and `finishLogin`) call `persist()` even when `open()` returned early because a newer connect, resume or disconnect superseded it, so a superseded credential can still be written to the vault. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Cosmetic. Rotate the shape by the wall angle when `d.wallId` is set (the wall is available from the plan). Same idea applies to the floor TV / ceiling AC in `geometry/src/devices.ts:120`, which are fixed to world x regardless of the room.
+  - ai_reasoning: `open()` returns without throwing on a generation mismatch, and `persist()` only checks the generation in its `catch`. A disconnect or new connect that lands while the old one is checking the integration can be followed by the old token being saved. The UI makes this race hard to hit (buttons are disabled while connecting), so Low. Fix: check `gen !== this.generation` before `this.store.save` in `persist`.
+- **docs/ha-connect.md:66** — The "Link devices" table lists only light/door/cover/sensor and says light is `light.*`, but `DEVICE_KIND_DOMAINS` also covers fan, ac, tv, switch and maps light to `light`, `switch`, `input_boolean`. *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Docs are out of step with `packages/plan-schema/src/model.ts:120`, which the picker uses. Generate the table from that map or add the missing rows.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deleted, previous review)
-- apps/web/src/editor/Toolbar.tsx
-- apps/web/src/editor/canvasShapes.tsx
-- apps/web/src/editor/devices.test.ts
-- apps/web/src/editor/devices.ts
-- apps/web/src/editor/editor.css
-- apps/web/src/editor/icons.tsx
-- apps/web/src/editor/model.ts
-- apps/web/src/editor/panelDevices.tsx
-- apps/web/src/editor/panelTools.tsx
+- .claude/launch.json
+- .code-reviews/ledger.jsonl (hook-owned, skipped)
+- .code-reviews/records/fc7bf4e8d00392511c9eb6a8fe8a5a69eacd7ac5.md (hook-owned, skipped)
+- apps/api/.env.example
+- apps/api/src/app.module.ts
+- apps/api/src/config.ts
+- apps/api/src/database/database.module.ts
+- apps/api/src/database/migrations/1765000000000-ha-connection.ts
+- apps/api/src/ha/ha-connection.entity.ts
+- apps/api/src/ha/ha.controller.ts
+- apps/api/src/ha/ha.module.ts
+- apps/api/src/ha/ha.service.ts
+- apps/api/src/ha/same-origin.guard.ts
+- apps/api/src/ha/vault.crypto.ts
+- apps/api/test/ha-vault.crypto.test.ts
+- apps/api/test/ha-vault.e2e.test.ts
+- apps/web/package.json
+- apps/web/src/App.tsx
+- apps/web/src/ha/ConnectPage.tsx
 - apps/web/src/ha/EntityPicker.tsx
+- apps/web/src/ha/PushPanel.tsx
+- apps/web/src/ha/client.ts
+- apps/web/src/ha/entities.test.ts
+- apps/web/src/ha/entities.ts
+- apps/web/src/ha/errors.ts
+- apps/web/src/ha/ha.css
+- apps/web/src/ha/index.ts
+- apps/web/src/ha/lovelace.test.ts
+- apps/web/src/ha/lovelace.ts
+- apps/web/src/ha/push.test.ts
+- apps/web/src/ha/push.ts
+- apps/web/src/ha/useHa.ts
+- apps/web/src/ha/vault.ts
+- apps/web/src/projects/ProjectWorkspace.tsx
+- apps/web/src/useHashRoute.test.ts
+- apps/web/src/useHashRoute.ts
+- docs/ha-connect.md
 - docs/ha-package.md
-- docs/plan.md
-- packages/geometry/src/devices.ts
-- packages/geometry/src/house.ts
-- packages/geometry/src/index.ts
-- packages/geometry/test/house.test.ts
-- packages/ha-card/src/config.ts
-- packages/ha-card/test/card.test.ts
-- packages/ha-card/test/golden/appliances.yaml (golden snapshot, skimmed)
-- packages/plan-schema/src/model.ts
-- packages/plan-schema/test/schema.test.ts
+- infra/.env.example
+- infra/docker-compose.yml
+- packages/plan-schema/src/ha.ts
+- packages/plan-schema/src/index.ts
+- packages/plan-schema/test/ha.test.ts
+- pnpm-lock.yaml (dependency change only: home-assistant-js-websocket 9.8.1, no transitive deps)

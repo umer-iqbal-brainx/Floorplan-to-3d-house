@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
-export type Route = { page: 'list' } | { page: 'project'; projectId: string };
+export type Route = { page: 'list' } | { page: 'project'; projectId: string } | { page: 'ha' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** `#/projects/<uuid>` opens a project; anything else is the project list. */
+/** `#/projects/<uuid>` opens a project, `#/ha` the Home Assistant connection; anything else is the project list. */
 export function parseRoute(hash: string): Route {
+  if (hash === '#/ha') return { page: 'ha' };
   const m = /^#\/projects\/([^/]+)$/.exec(hash);
   return m && UUID.test(m[1]!) ? { page: 'project', projectId: m[1]! } : { page: 'list' };
 }

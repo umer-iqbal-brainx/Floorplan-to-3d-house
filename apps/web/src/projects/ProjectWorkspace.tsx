@@ -2,6 +2,7 @@ import type { PlanDoc, Project, Roof, Scale, Vec2 } from '@floorplan/plan-schema
 import { type DragEvent, useCallback, useState } from 'react';
 import { PlanEditor } from '../editor';
 import { ExportPanel } from '../export/ExportPanel';
+import { PushPanel } from '../ha';
 import { prepareUpload } from '../upload/prepareUpload';
 import { HouseViewer } from '../viewer';
 import { SectionStack } from './SectionStack';
@@ -317,6 +318,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         </section>
 
         <ExportPanel project={project} flushSaves={p.flushSaves} />
+        <PushPanel project={project} />
       </aside>
 
       <div className="main">

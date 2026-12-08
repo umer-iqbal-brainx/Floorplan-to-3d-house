@@ -1,2 +1,5 @@
-// Home Assistant UI. Stand-in exports until m3-connect's ha/ (ticket M3-B) is merged.
+// Home Assistant: connection, entity picker and one-click push (ticket M3-B, docs/ha-connect.md).
 export { EntityPicker, type EntityPickerProps } from './EntityPicker';
+export { ConnectPage } from './ConnectPage';
+export { PushPanel } from './PushPanel';
+export { useHa } from './useHa';

@@ -1,6 +1,6 @@
 # Home Assistant package (M3-A): devices, card YAML, zip
 
-2026-12-08 · Internal. Code: `apps/web/src/editor/devices.ts` (+ `panelDevices.tsx`), `packages/ha-card/`, `apps/api/src/ha-package/`, `apps/web/src/export/haPackage.ts`. Card contract: [spikes/floor3d-card.md](spikes/floor3d-card.md). One-click push (M3-B): `docs/ha-connect.md` on the m3-connect branch.
+2026-12-08 · Internal. Code: `apps/web/src/editor/devices.ts` (+ `panelDevices.tsx`), `packages/ha-card/`, `apps/api/src/ha-package/`, `apps/web/src/export/haPackage.ts`. Card contract: [spikes/floor3d-card.md](spikes/floor3d-card.md). One-click push (M3-B): `docs/ha-connect.md`; it pushes the same card config.
 
 ## Devices in the editor
 

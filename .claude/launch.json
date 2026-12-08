@@ -28,6 +28,23 @@
         "--strictPort"
       ],
       "port": 5191
+    },
+    {
+      "name": "m3-web-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@floorplan/web",
+        "exec",
+        "vite",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "env": {
+        "API_URL": "http://localhost:33000"
+      },
+      "port": 5173
     }
   ]
 }

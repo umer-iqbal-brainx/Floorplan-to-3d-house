@@ -1,3 +1,4 @@
+import { ConnectPage, useHa } from './ha';
 import { ProjectList } from './projects/ProjectList';
 import { ProjectWorkspace } from './projects/ProjectWorkspace';
 import { useApiHealth } from './useApiHealth';
@@ -28,6 +29,8 @@ function BrandMark() {
 export function App() {
   const health = useApiHealth();
   const route = useHashRoute();
+  // Starts the HA client on every page, so HA's login redirect back to the app completes.
+  const ha = useHa();
   return (
     <div className="app">
       <header className="app-header">
@@ -35,8 +38,19 @@ export function App() {
           <BrandMark />
           Floor plan to 3D
         </a>
-        {route.page === 'project' ? <a href="#/">All projects</a> : null}
+        {route.page !== 'list' ? <a href="#/">All projects</a> : null}
         <span className="spacer" />
+        <a
+          className="ha-header-link"
+          data-state={ha.status.state}
+          href="#/ha"
+          aria-current={route.page === 'ha' ? 'page' : undefined}
+        >
+          Home Assistant
+          <span className="sr-only">
+            {ha.status.state === 'connected' ? ', connected' : ', not connected'}
+          </span>
+        </a>
         <span className={`health health-${health}`} role="status">
           {HEALTH_LABEL[health]}
         </span>
@@ -44,6 +58,8 @@ export function App() {
       <main className="app-main">
         {route.page === 'project' ? (
           <ProjectWorkspace key={route.projectId} projectId={route.projectId} />
+        ) : route.page === 'ha' ? (
+          <ConnectPage />
         ) : (
           <ProjectList />
         )}
