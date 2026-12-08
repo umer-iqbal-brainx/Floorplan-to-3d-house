@@ -531,8 +531,9 @@
   min-height: 32px;
 }
 
-/* Narrow plan pane: the properties panel moves under the drawing area, with no splitter. */
-@container (max-width: 560px) {
+/* Narrow plan pane (too narrow for the 220 px panel beside a usable drawing area): the
+   properties panel moves under the drawing area, with no splitter. */
+@container (max-width: 440px) {
   .pe-body {
     flex-direction: column;
   }

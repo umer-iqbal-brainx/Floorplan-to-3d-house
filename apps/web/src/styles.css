@@ -752,7 +752,7 @@ select {
     flex: 1 0 320px;
   }
 
-  /* Room for the drawing area with the properties panel under it (narrow plan pane). */
+  /* Room for the drawing area with the properties panel under it (the editor stacks it at 440 px). */
   .pane-plan,
   .panes[data-folded] .pane-plan {
     flex: 1 0 640px;
