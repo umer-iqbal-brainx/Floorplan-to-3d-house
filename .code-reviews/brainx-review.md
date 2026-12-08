@@ -1,11 +1,13 @@
 ---
-diff_hash: 83c9a73aca01436e6420cb899e6a7831a976e55d1c3b6829cac5045e116d5235
-reviewed_at: 2026-12-08T17:18:38Z
+diff_hash: b544f6199c70f210a8c73b206975065a1666fba8b56284c26cc6bdc75c947613
+reviewed_at: 2026-12-08T17:25:07Z
 ---
 
 ## Summary
 
-Adds M4 AI floor plan reading to the API: a `DetectionModule` (`/api/v1/detection`, `/api/v1/floors/:id/detect` POST/GET/DELETE) that runs an in-memory job per floor: resize the stored plan image with sharp, pass 1 extraction and an optional pass 2 review (with a red/blue overlay) through either the Anthropic API (`claude-opus-5-5`, streaming, structured outputs, adaptive thinking, refusal fallback) or a local claude-bridge, then zod shape check, geometry post-processing (endpoint merge, orthogonal snap, T-junction split, opening attach, scale from hints, y-flip) and mapping to `PlanDoc` with confidence/defaulted/dropped lists. New zod-validated env vars (`ANTHROPIC_API_KEY`, `CLAUDE_BRIDGE_URL`/`SECRET`, `AI_TIMEOUT_SECONDS`, `AI_REVIEW_PASS`) with `.env.example` entries, shared API types in `plan-schema`, unit tests for post-processing and mapping, and an e2e test with a fixture. Stack: NestJS (TypeORM, zod). The API key stays inside the client module and is not logged; errors shown to the user are mapped to safe messages; the draft is re-validated with `PlanDocSchema` before it is returned. `pnpm run typecheck` passes and the two detection unit test files pass (33 tests); the e2e test (testcontainers) was not run in this review. Two correctness gaps in the job runner, two low notes.
+M4 web UI for AI plan reading. Adds `AiReadPanel` (start, poll, cancel an AI read of the floor image; load the draft as one undo step after a replace confirmation; keep, discard back to the pre-draft plan, or read again), pure text helpers in `ai/draft.ts` with tests, detection endpoints in the API client (with the same-origin app header on the paid routes), a `loadPlan` editor action plus a `command` prop on `PlanEditor`, and violet highlighting of `source: 'ai'` walls while a draft is under review. Stack: React (Vite, TypeScript). Scope: all changes (staged with `git add -A`). Vitest (src/ai, src/editor: 108 tests) and `tsc --noEmit` pass.
+
+The editor plumbing is sound: `PlanEditor` is keyed by floor and generation and seeds `lastCommand` with the current `seq`, so a stale command is not replayed on remount, and `floor.plan` is updated synchronously by `changePlan`, so the baseline and `hasWork` checks see current edits. The findings are all in the panel's job lifecycle.
 
 ## Findings
 
@@ -13,45 +15,41 @@ Adds M4 AI floor plan reading to the API: a `DetectionModule` (`/api/v1/detectio
 
 ### High (0)
 
-### Medium (2)
-- **apps/api/src/detection/detection.service.ts:98** — The "already running" check and `this.jobs.set` are separated by `await this.floorContext(floorId)` (two DB queries). Two POSTs that arrive close together (double click, a retry from the web proxy) both pass the check and both start a run; the second `jobs.set` replaces the first entry, so the first run keeps going with an `AbortController` nobody holds: DELETE cannot cancel it, shutdown does not abort it, and it bills a second set of Claude calls (each up to 64k output tokens at high effort). Fix: reserve the slot before the await (set the entry first, or keep a `starting` set), and drop it if `floorContext` throws. *(correctness)*
+### Medium (3)
+- **apps/web/src/ai/AiReadPanel.tsx:145** — Polling uses `setInterval` with no in-flight guard, so a `GET /detect` slower than 2 s overlaps the next one; two responses can both report `done` and call `load` twice (two replace confirmations, and the second `hasWork` check still sees the pre-draft plan because the parent has not re-rendered yet). *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: A real but narrow race in a single-user app. The visible draft is still correct (the last run wins), so no data corruption, but it causes uncancellable duplicate paid calls, hence Medium.
-- **apps/api/src/detection/detection.service.ts:177** — The pass 2 overlay is always sent as PNG with no size check, while `prepareImage` only keeps pass 1 under the 5 MB per-image API limit by falling back to JPEG when the PNG is over 4.5 MB. For exactly those large or photo-like plans (listing images, scans) the overlay PNG (same pixels plus lines, default PNG compression) is over the limit, the API answers 400, and the review pass is silently reduced to a warning on every such read. Fix: apply the same size cap in `drawReviewOverlay` (`image.ts:53`): encode as PNG, fall back to JPEG over `MAX_SENT_BYTES`, and return the media type with the buffer. *(correctness)*
+  - ai_reasoning: Each poll response also replaces `phase.job`, so the effect tears down and restarts both intervals on every response. Use a chained `setTimeout` (schedule the next poll after the current one settles) or skip a tick while a request is pending.
+- **apps/web/src/ai/AiReadPanel.tsx:153** — When "Read again" fails (poll returns `failed`, or `start()` throws at line 177), the phase becomes `failed` while `reviews` still holds the earlier draft and its baseline. The Keep/Discard controls and the AI wall highlight disappear, and the stale baseline comes back only after switching floors, or is silently reused by the next successful read's Discard, which then wipes edits made in between. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: The failure is caught and the pass 1 draft is still returned with a warning, so nothing breaks, but the review pass (on by default, which Spike C found useful) never runs for the plans that need the JPEG path.
+  - ai_reasoning: `cancel()` and the `cancelled` branch already fall back to `phaseFromReview`; the failure paths should do the same (show the error alongside the review), or clear `reviews` explicitly if abandoning the review is intended.
+- **apps/web/src/ai/AiReadPanel.tsx:101** — `handledJobs` is module memory, so after a page reload every floor whose last job is `done` on the API shows "A draft is ready" again, even if that draft was already kept or discarded. Loading it would replace the user's current plan with an old draft. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Persist the handled marker (for example `sessionStorage`/`localStorage` keyed by `floorId@startedAt`, wrapped in try/catch), or have the API record that a job's draft was consumed.
 
 ### Low (2)
-- **apps/api/src/detection/detection.controller.ts:31** — `POST floors/:id/detect` spends money on the configured Anthropic key and has no guard, while the HA vault routes in this app already refuse unknown Host/Origin headers (`HA_VAULT_HOSTS`, DNS rebinding). The API listens on `0.0.0.0`, so any LAN host or a rebinding web page that learns a floor id (from `GET /api/v1/projects`) can trigger paid reads in a loop. Consider reusing the same host check on the detection routes, or documenting why it is not needed. *(security)*
+- **apps/web/src/ai/AiReadPanel.tsx:240** — `phase.job.draft!` (and `props.job.draft!` at line 303) assume every `done` job has a draft, but `DetectionJob.draft` is typed `DetectionDraft | null`. A `done` job with no draft crashes the render from the pickup effect, and in the poll path `load` returns early and leaves the panel polling forever. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Consistent with the rest of the unauthenticated, single-user local API, so Low; the cost exposure is the reason to note it.
-- **apps/api/src/detection/detection.controller.ts:19** — `@Controller()` with no path puts a `detection` route and `floors/:id/detect` routes in one controller, unlike every other controller here, which is named for its resource (`floors`, `projects`, `ha/connection`). Consider `@Controller('floors')` for the job routes and a small separate controller (or the existing health/info pattern) for `GET detection`. *(consistency)*
+  - ai_reasoning: Treat `status === 'done' && !draft` as a failure (or narrow the type in the schema) instead of asserting non-null.
+- **apps/web/src/ai/AiReadPanel.tsx:98** — The pickup `getDetection` on mount is not cancelled when the user clicks "Read plan with AI" before it resolves; a late response for an older `done` job sets the phase to `ready` and overwrites `starting`/`running`, which stops polling the new job. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Routing works as intended; this is structure only.
+  - ai_reasoning: Ignore the pickup result once `start()` has run (a ref flag), or only apply it while the phase is still `idle`.
 
 ## Reviewed files
-- apps/api/.env.example
-- apps/api/package.json
-- apps/api/src/app.module.ts
-- apps/api/src/config.ts
-- apps/api/src/detection/claude.client.ts
-- apps/api/src/detection/cost.ts
-- apps/api/src/detection/detection.controller.ts
-- apps/api/src/detection/detection.module.ts
-- apps/api/src/detection/detection.service.ts
-- apps/api/src/detection/image.ts
-- apps/api/src/detection/postprocess.ts
-- apps/api/src/detection/prompt.ts (skimmed: prompt text)
-- apps/api/src/detection/raw-schema.ts
-- apps/api/src/detection/to-plan-doc.ts
-- apps/api/src/detection/types.ts (skimmed: type declarations)
-- apps/api/test/detection.e2e.test.ts (skimmed)
-- apps/api/test/detection.mapping.test.ts (skimmed)
-- apps/api/test/detection.postprocess.test.ts (skimmed)
-- apps/api/test/fixtures/claude-two-rooms.json (skipped: fixture data)
-- packages/plan-schema/src/api.ts
-- pnpm-lock.yaml (skimmed: adds @anthropic-ai/sdk and sharp)
+- .code-reviews/brainx-review.md (deleted previous review file; not reviewed)
+- apps/web/src/ai/AiReadPanel.tsx
+- apps/web/src/ai/ai.css
+- apps/web/src/ai/draft.test.ts
+- apps/web/src/ai/draft.ts
+- apps/web/src/api/client.ts
+- apps/web/src/editor/EditorCanvas.tsx
+- apps/web/src/editor/PlanEditor.tsx
+- apps/web/src/editor/canvasShapes.tsx
+- apps/web/src/editor/colors.ts
+- apps/web/src/editor/index.ts
+- apps/web/src/editor/model.ts
+- apps/web/src/projects/ProjectWorkspace.tsx

@@ -1,0 +1,141 @@
+/*
+ * AI plan reading (M4). Light theme only, tokens from styles/tokens.css. The one accent is the
+ * AI violet (--fp-plan-ai): the same colour the editor uses for AI walls under review, so the
+ * panel and the drawing read as one thing. A violet margin rule marks the section.
+ */
+.ai-read {
+  --ai-wash: color-mix(in srgb, var(--fp-plan-ai) 7%, var(--fp-color-sheet));
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-2);
+  padding-left: var(--fp-space-3);
+  border-left: 2px solid var(--fp-plan-ai);
+}
+
+.ai-read h3 {
+  margin: 0;
+  font-size: var(--fp-text-sm);
+  font-weight: var(--fp-weight-bold);
+  color: var(--fp-color-ink);
+}
+
+.ai-read p {
+  margin: 0;
+  font-size: var(--fp-text-sm);
+  line-height: var(--fp-leading-body);
+}
+
+.ai-read-start {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--fp-space-2);
+}
+
+.ai-read-start .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-read-button {
+  border-color: var(--fp-plan-ai);
+  color: var(--fp-plan-ai);
+}
+
+.ai-read-button:hover:not(:disabled) {
+  background: var(--ai-wash);
+}
+
+.ai-read .btn:focus-visible {
+  outline: none;
+  box-shadow: var(--fp-focus-ring);
+}
+
+.ai-read-note {
+  color: var(--fp-color-graphite);
+}
+
+.ai-read-error {
+  color: var(--fp-color-danger);
+}
+
+.ai-read-warn {
+  color: var(--fp-color-warn);
+}
+
+.ai-read-progress {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--fp-space-2);
+  padding: var(--fp-space-2) var(--fp-space-3);
+  border-radius: var(--fp-radius-sm);
+  background: var(--ai-wash);
+}
+
+.ai-read-stage {
+  font-weight: var(--fp-weight-medium);
+  color: var(--fp-color-ink);
+}
+
+/* A slow breathing dot: the read is alive, without a fake percentage. */
+.ai-read-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fp-plan-ai);
+  animation: ai-read-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ai-read-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-read-pulse {
+    animation: none;
+  }
+}
+
+.ai-read-ready,
+.ai-read-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-space-2);
+}
+
+.ai-read-ready .btn {
+  align-self: flex-start;
+}
+
+.ai-read-summary {
+  color: var(--fp-color-ink);
+}
+
+.ai-read-notes summary {
+  cursor: pointer;
+  font-size: var(--fp-text-sm);
+  font-weight: var(--fp-weight-medium);
+  color: var(--fp-color-warn);
+}
+
+.ai-read-notes ul {
+  margin: var(--fp-space-1) 0 0;
+  padding-left: var(--fp-space-4);
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: var(--fp-text-xs);
+  line-height: var(--fp-leading-body);
+  color: var(--fp-color-graphite);
+}
+
+.ai-read-usage {
+  font-size: var(--fp-text-xs);
+}
+
+.ai-read-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fp-space-2);
+}

@@ -79,6 +79,12 @@ services:
       # HA credential vault key (infra/.env, never committed). Empty disables the HA connection.
       HA_TOKEN_KEY: ${HA_TOKEN_KEY:-}
       HA_VAULT_HOSTS: ${HA_VAULT_HOSTS:-}
+      # AI plan reading (infra/.env, never committed). Both empty: the feature is off.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_BRIDGE_URL: ${CLAUDE_BRIDGE_URL:-}
+      CLAUDE_BRIDGE_SECRET: ${CLAUDE_BRIDGE_SECRET:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-600}
+      AI_REVIEW_PASS: ${AI_REVIEW_PASS:-true}
     ports:
       - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
     depends_on:
