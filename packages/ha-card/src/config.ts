@@ -40,6 +40,7 @@ export interface Floor3dRotateEntity {
   type3d: 'rotate';
   object_id: string;
   rotate: { round_per_second: number; axis: 'y' };
+  action?: typeof QUIET_CLICK;
 }
 
 /** Recolours the mesh while the entity is in one of the states (AC, TV, switch, sensor). */
@@ -48,10 +49,33 @@ export interface Floor3dColorEntity {
   type3d: 'color';
   object_id: string;
   colorcondition: { state: string; color: string }[];
+  action?: typeof QUIET_CLICK;
+}
+
+/**
+ * Calls a service on the entity when the mesh is clicked (`click: 'yes'`). Draws nothing, so it
+ * sits beside the `rotate` or `color` entry of the same mesh.
+ */
+export interface Floor3dGestureEntity {
+  entity: string;
+  type3d: 'gesture';
+  object_id: string;
+  gesture: { domain: string; service: string };
 }
 
 export type Floor3dEntity =
-  Floor3dLightEntity | Floor3dDoorEntity | Floor3dRotateEntity | Floor3dColorEntity;
+  | Floor3dLightEntity
+  | Floor3dDoorEntity
+  | Floor3dRotateEntity
+  | Floor3dColorEntity
+  | Floor3dGestureEntity;
+
+/**
+ * Set on the `rotate` or `color` entry of a mesh that also has a gesture. The card runs its
+ * default click action once per matching entry that has no `action`, so without this a click
+ * would toggle twice. `overlay` does nothing while the card has no overlay.
+ */
+export const QUIET_CLICK = 'overlay' as const;
 
 export interface Vec3 {
   x: number;
@@ -68,6 +92,8 @@ export interface Floor3dCardConfig {
   globalLightPower: number;
   header: 'yes';
   editModeNotifications: 'yes';
+  /** Clicking a device toggles its entity. */
+  click: 'yes';
   camera_position: Vec3;
   camera_target: Vec3;
   entities: Floor3dEntity[];
@@ -82,6 +108,20 @@ export const LIGHT_LUMENS = 800;
 export const LIGHT_DISTANCE_M = 8;
 /** Fan turns per second at full speed (the card scales it by the fan's `percentage`). */
 export const FAN_TURNS_PER_SECOND = 1;
+
+/** Domains a click can turn on and off with `homeassistant.toggle`. */
+export const TOGGLE_DOMAINS = new Set([
+  'light',
+  'switch',
+  'input_boolean',
+  'fan',
+  'media_player',
+  'climate',
+  'humidifier',
+  'remote',
+]);
+
+export const canToggle = (entity: string) => TOGGLE_DOMAINS.has(entity.split('.')[0] ?? '');
 
 const on = (color: string, ...states: string[]) => states.map((state) => ({ state, color }));
 
@@ -113,6 +153,9 @@ export const COLOR_CONDITIONS: Partial<Record<DeviceKind, { state: string; color
  * - Door devices bind every leaf of their opening (`Door_<Room>_NN`; a double door has two),
  *   with `side`, `direction` and `doortype` from the leaf (docs/spikes/floor3d-card.md, Door rules).
  * - Covers have a placeholder mesh but no binding yet (the card's `cover` keys are unverified).
+ * - Clicking a device toggles its entity when the domain can be toggled (`TOGGLE_DOMAINS`):
+ *   lights by the card's own light click, the rest by a `gesture` entry. Each detail mesh gets
+ *   a gesture too, so a click on the TV frame or the switch rocker works like one on the body.
  *
  * Pure and synchronous; works in the browser and in Node.
  */
@@ -139,6 +182,7 @@ export function buildCardConfig(project: Project, opts: BuildCardOptions): Floor
       globalLightPower: 0.3,
       header: 'yes',
       editModeNotifications: 'yes',
+      click: 'yes',
       camera_position: position,
       camera_target: target,
       entities,
@@ -151,6 +195,8 @@ export function buildCardConfig(project: Project, opts: BuildCardOptions): Floor
 interface NodeIndex {
   /** `deviceId` -> placeholder mesh name, per floor. */
   devices: Map<string, string>;
+  /** `deviceId` -> detail mesh names (`role: 'deviceDetail'`), per floor. */
+  details: Map<string, string[]>;
   /** `openingId` -> door leaves, per floor. */
   doors: Map<string, { name: string; card: DoorCardInfo }[]>;
 }
@@ -158,7 +204,7 @@ interface NodeIndex {
 const key = (floorId: string, id: string) => `${floorId}\u0000${id}`;
 
 function indexNodes(house: THREE.Object3D): NodeIndex {
-  const idx: NodeIndex = { devices: new Map(), doors: new Map() };
+  const idx: NodeIndex = { devices: new Map(), details: new Map(), doors: new Map() };
   for (const floor of house.children) {
     const floorId = floor.userData.floorId as string | undefined;
     if (floor.userData.role !== 'floor' || !floorId) continue;
@@ -166,6 +212,11 @@ function indexNodes(house: THREE.Object3D): NodeIndex {
       const u = o.userData;
       if (u.role === 'device' && typeof u.deviceId === 'string') {
         idx.devices.set(key(floorId, u.deviceId), o.name);
+      } else if (u.role === 'deviceDetail' && typeof u.partOf === 'string') {
+        const k = key(floorId, u.partOf);
+        const list = idx.details.get(k) ?? [];
+        list.push(o.name);
+        idx.details.set(k, list);
       } else if (u.role === 'door' && typeof u.openingId === 'string' && u.card) {
         const k = key(floorId, u.openingId);
         const list = idx.doors.get(k) ?? [];
@@ -178,6 +229,26 @@ function indexNodes(house: THREE.Object3D): NodeIndex {
 }
 
 function bind(d: Device, entity: string, floorId: string, nodes: NodeIndex): Floor3dEntity[] {
+  const look = bindLook(d, entity, floorId, nodes);
+  const objectId = nodes.devices.get(key(floorId, d.id));
+  if (d.kind === 'door' || !objectId || !canToggle(entity)) return look;
+  const toggle = (object_id: string): Floor3dGestureEntity => ({
+    entity,
+    type3d: 'gesture',
+    object_id,
+    gesture: { domain: 'homeassistant', service: 'toggle' },
+  });
+  const out: Floor3dEntity[] = [];
+  for (const e of look) {
+    out.push(e.type3d === 'rotate' || e.type3d === 'color' ? { ...e, action: QUIET_CLICK } : e);
+  }
+  // The card toggles a light on click by itself.
+  if (!look.some((e) => e.type3d === 'light')) out.push(toggle(objectId));
+  for (const name of nodes.details.get(key(floorId, d.id)) ?? []) out.push(toggle(name));
+  return out;
+}
+
+function bindLook(d: Device, entity: string, floorId: string, nodes: NodeIndex): Floor3dEntity[] {
   if (d.kind === 'door') {
     if (!d.openingId) return [];
     return (nodes.doors.get(key(floorId, d.openingId)) ?? []).map((leaf) => ({

@@ -117,14 +117,29 @@ describe('buildCardConfig', () => {
     const config = buildCardConfig(applianceFixture(), cardModelRef(PROJECT_ID));
     await expect(toYaml(config)).toMatchFileSnapshot('golden/appliances.yaml');
     const by = (e: string) => config.entities.filter((x) => x.entity === e);
+    const toggle = { domain: 'homeassistant', service: 'toggle' };
     expect(by('fan.living_room')).toEqual([
       {
         entity: 'fan.living_room',
         type3d: 'rotate',
         object_id: 'Fan_LivingRoom_01',
         rotate: { round_per_second: 1, axis: 'y' },
+        action: 'overlay',
+      },
+      {
+        entity: 'fan.living_room',
+        type3d: 'gesture',
+        object_id: 'Fan_LivingRoom_01',
+        gesture: toggle,
+      },
+      {
+        entity: 'fan.living_room',
+        type3d: 'gesture',
+        object_id: 'Fan_LivingRoom_01_Rod',
+        gesture: toggle,
       },
     ]);
+    expect(config.click).toBe('yes');
     expect(by('climate.living_room')[0]).toMatchObject({
       type3d: 'color',
       object_id: 'AC_LivingRoom_01',
@@ -137,11 +152,18 @@ describe('buildCardConfig', () => {
       type3d: 'color',
       object_id: 'Switch_LivingRoom_01',
     });
+    // A click toggles the switch: on the plate and on the rocker.
+    expect(by('switch.living_plug').filter((e) => e.type3d === 'gesture')).toHaveLength(2);
     expect(by('binary_sensor.living_motion')[0]).toMatchObject({ type3d: 'color' });
+    // Sensors cannot be toggled, so a click does nothing and the card opens no dialog.
+    expect(by('binary_sensor.living_motion')).toHaveLength(1);
+    expect(by('binary_sensor.living_motion')[0]).not.toHaveProperty('action');
     expect(by('light.living_tube')[0]).toMatchObject({
       type3d: 'light',
       light: { vertical_alignment: 'middle' },
     });
+    // The card toggles a light body by itself; only the details need a gesture.
+    expect(by('light.living_tube').map((e) => e.type3d)).toEqual(['light', 'gesture']);
     // Covers stay unbound.
     expect(by('cover.living_blind')).toEqual([]);
     // Every bound object exists in the HA GLB.
@@ -172,7 +194,8 @@ describe('buildCardConfig', () => {
     const project = richFixture();
     const config = buildCardConfig(project, cardModelRef(PROJECT_ID));
     const house = buildHouse(project, HA_GLB_OPTIONS);
-    expect(config.entities.length).toBe(5);
+    // Five looks, plus a gesture on each of the two linked light bases.
+    expect(config.entities.length).toBe(7);
     for (const e of config.entities) {
       expect(house.getObjectByName(e.object_id), e.object_id).toBeDefined();
     }
@@ -181,7 +204,10 @@ describe('buildCardConfig', () => {
   it('binds lights to the placeholder and doors to their leaves', () => {
     const config = buildCardConfig(richFixture(), cardModelRef(PROJECT_ID));
     const byEntity = (id: string) => config.entities.filter((e) => e.entity === id);
-    expect(byEntity('light.living_room').map((e) => e.object_id)).toEqual(['Light_LivingRoom_01']);
+    expect(byEntity('light.living_room').map((e) => e.object_id)).toEqual([
+      'Light_LivingRoom_01',
+      'Light_LivingRoom_01_Base',
+    ]);
     expect(byEntity('binary_sensor.front_door')).toEqual([
       {
         entity: 'binary_sensor.front_door',

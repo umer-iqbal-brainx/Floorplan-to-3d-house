@@ -6,6 +6,7 @@ backgroundColor: '#202428'
 globalLightPower: 0.3
 header: 'yes'
 editModeNotifications: 'yes'
+click: 'yes'
 camera_position:
   x: -0.15
   'y': 16.48
@@ -24,6 +25,12 @@ entities:
       decay: 2
       vertical_alignment: bottom
       shadow: 'no'
+  - entity: light.living_room
+    type3d: gesture
+    object_id: Light_LivingRoom_01_Base
+    gesture:
+      domain: homeassistant
+      service: toggle
   - entity: binary_sensor.front_door
     type3d: door
     object_id: Door_LivingRoom_01
@@ -38,6 +45,19 @@ entities:
     rotate:
       round_per_second: 1
       axis: 'y'
+    action: overlay
+  - entity: fan.living_room
+    type3d: gesture
+    object_id: Fan_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: fan.living_room
+    type3d: gesture
+    object_id: Fan_LivingRoom_01_Rod
+    gesture:
+      domain: homeassistant
+      service: toggle
   - entity: climate.living_room
     type3d: color
     object_id: AC_LivingRoom_01
@@ -54,6 +74,19 @@ entities:
         color: '#b9a3e8'
       - state: fan_only
         color: '#a8dcef'
+    action: overlay
+  - entity: climate.living_room
+    type3d: gesture
+    object_id: AC_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: climate.living_room
+    type3d: gesture
+    object_id: AC_LivingRoom_01_Louver
+    gesture:
+      domain: homeassistant
+      service: toggle
   - entity: media_player.living_tv
     type3d: color
     object_id: TV_LivingRoom_01
@@ -68,12 +101,38 @@ entities:
         color: '#3d8bfd'
       - state: buffering
         color: '#3d8bfd'
+    action: overlay
+  - entity: media_player.living_tv
+    type3d: gesture
+    object_id: TV_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: media_player.living_tv
+    type3d: gesture
+    object_id: TV_LivingRoom_01_Frame
+    gesture:
+      domain: homeassistant
+      service: toggle
   - entity: switch.living_plug
     type3d: color
     object_id: Switch_LivingRoom_01
     colorcondition:
       - state: 'on'
         color: '#ffc94d'
+    action: overlay
+  - entity: switch.living_plug
+    type3d: gesture
+    object_id: Switch_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle
+  - entity: switch.living_plug
+    type3d: gesture
+    object_id: Switch_LivingRoom_01_Rocker
+    gesture:
+      domain: homeassistant
+      service: toggle
   - entity: binary_sensor.living_motion
     type3d: color
     object_id: Sensor_LivingRoom_01
@@ -89,3 +148,9 @@ entities:
       decay: 2
       vertical_alignment: middle
       shadow: 'no'
+  - entity: light.living_tube
+    type3d: gesture
+    object_id: Light_LivingRoom_02_Batten
+    gesture:
+      domain: homeassistant
+      service: toggle

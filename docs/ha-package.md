@@ -55,6 +55,7 @@ backgroundColor: '#202428'
 globalLightPower: 0.3
 header: 'yes'
 editModeNotifications: 'yes'
+click: 'yes'                     # a click on a device toggles its entity
 camera_position: {x, 'y', z}     # card frame, see below
 camera_target: {x, 'y', z}
 entities:
@@ -70,6 +71,11 @@ entities:
     type3d: rotate
     object_id: Fan_LivingRoom_01
     rotate: {round_per_second: 1, axis: 'y'}
+    action: overlay                # see "Click to toggle"
+  - entity: fan.living_room
+    type3d: gesture
+    object_id: Fan_LivingRoom_01   # and one per detail mesh (Fan_LivingRoom_01_Rod)
+    gesture: {domain: homeassistant, service: toggle}
   - entity: climate.living_room
     type3d: color
     object_id: AC_LivingRoom_01
@@ -78,6 +84,7 @@ entities:
 
 - Only devices with an entity id are bound. Lights bind their placeholder; door sensors bind every leaf of their opening, with `side`, `direction` and `doortype` taken from the leaf (geometry computes them with the spike's door rules).
 - Camera: the card shifts the model by minus half its bounding box size, so the model centre lands at `(minX, 0, minZ)` in the card frame. The target is that point; the camera sits above and in front (+Z), scaled to the larger plan side.
+- Click to toggle: with `click: 'yes'` a short click (under 200 ms, the card's limit) on a device toggles its entity, when its domain can be toggled (`TOGGLE_DOMAINS`: light, switch, input_boolean, fan, media_player, climate, humidifier, remote). Lights use the card's own light click. Fans, TVs, ACs and switches get a `gesture` entry calling `homeassistant.toggle`, and their `rotate` or `color` entry gets `action: overlay`: the card runs its default click action once for each matching entry without an `action`, so without it one click would toggle twice. `overlay` does nothing because the card has no overlay. Every detail mesh (TV frame, switch rocker, fan rod, light base) gets a gesture too. Sensors and door sensors cannot be toggled, so clicks on them do nothing. Checked in the Docker Home Assistant on 2026-12-08: one click turned each linked device on or off exactly once.
 - Golden files: `packages/ha-card/test/golden/two-floor.yaml` and `rich.yaml` (double door, unlinked light, second floor).
 
 ## Zip (`GET /api/v1/projects/:id/ha-package`)

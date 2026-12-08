@@ -6,6 +6,7 @@ backgroundColor: '#202428'
 globalLightPower: 0.3
 header: 'yes'
 editModeNotifications: 'yes'
+click: 'yes'
 camera_position:
   x: -0.15
   'y': 16.48
@@ -24,6 +25,12 @@ entities:
       decay: 2
       vertical_alignment: bottom
       shadow: 'no'
+  - entity: light.living_room
+    type3d: gesture
+    object_id: Light_LivingRoom_01_Base
+    gesture:
+      domain: homeassistant
+      service: toggle
   - entity: binary_sensor.front_door
     type3d: door
     object_id: Door_LivingRoom_01
@@ -57,3 +64,9 @@ entities:
       decay: 2
       vertical_alignment: bottom
       shadow: 'no'
+  - entity: light.landing
+    type3d: gesture
+    object_id: Light_Landing_01_Base
+    gesture:
+      domain: homeassistant
+      service: toggle

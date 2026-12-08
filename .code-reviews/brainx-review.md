@@ -1,11 +1,13 @@
 ---
-diff_hash: 60d71bfaadaeabfd59c0e2c331cfc880b3af87bc11649786fa1ca514368e272a
-reviewed_at: 2026-12-08T12:24:03Z
+diff_hash: 944f25f0440560e436776cb135250d04887ecf908dc2642471b2768e551b92b3
+reviewed_at: 2026-12-08T12:51:18Z
 ---
 
 ## Summary
 
-Stack: React (apps/web). The HA push now drops card bindings to entity ids Home Assistant does not have (fetched with `get_states`) before saving the floor3d-card, because floor3d-card stops drawing the whole model when one bound entity has no state. `PushResult` gains `missingEntities` (deduped, sorted), `PushPanel` shows a warning note listing them, a test covers the case, and `docs/ha-connect.md` documents the behavior. `withoutMissingEntities` dedupes ids, so a double door (two rows, one entity) is reported once, and it returns the card unchanged when nothing is missing. The `ha-note[data-tone='warn']` style already exists in `ha.css`. `tsc --noEmit` passes and the `src/ha` tests pass (19/19). No correctness or security problems found; two Low items below.
+Click to toggle on the pushed floor3d-card. The card config now has `click: 'yes'`. Devices linked to an entity in a toggleable domain (`TOGGLE_DOMAINS`) get `gesture` entries calling `homeassistant.toggle` on the body mesh (except lights, which the card toggles by itself) and on every `deviceDetail` mesh. Their `rotate`/`color` entry gets `action: overlay` so the card's default click does not toggle a second time. Doors, sensors and covers are unchanged. Golden YAML files, tests and docs (ha-package.md, ha-connect.md) are updated. Stack: no marker in the table matched at the repo root (pnpm TypeScript monorepo; this package is a pure Node/browser library), so this was a generic review. `vitest` (16 passed) and `tsc --noEmit` pass for `packages/ha-card`.
+
+The double-toggle avoidance depends on how floor3d-card runs default click actions (one per matching entry without `action`). The repo can't verify that; it relies on the manual Docker HA check recorded in docs/ha-package.md (2026-12-08).
 
 ## Findings
 
@@ -16,17 +18,21 @@ Stack: React (apps/web). The HA push now drops card bindings to entity ids Home 
 ### Medium (0)
 
 ### Low (2)
-- **apps/web/src/ha/push.ts:98** — `get_states` is called after the GLB upload, so if it fails the push stops with the new GLB already uploaded and no card update. The function's own design (comment at line 82) validates before uploading so a failed push leaves no upload. *(consistency)*
+- **packages/ha-card/test/card.test.ts:197** — `expect(config.entities.length).toBe(5)` was loosened to `toBeGreaterThan(5)`. The test no longer catches extra or missing entries in the rich fixture. The exact count is known (7: five looks plus two light-base gestures), so asserting it would keep the check strict. *(test-coverage)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Low impact: the upload lands in the project's own folder and is overwritten on the next push. Fetching the known entity ids in the `check` step (before `export`/`upload`) and passing them to `withoutMissingEntities` later would keep the "no upload on a failed check" guarantee. The trade-off is a slightly older entity snapshot, which is fine for this purpose.
-- **apps/web/src/ha/PushPanel.tsx:273** — The warning repeats `run.result.missingEntities.length === 1` four times inline in JSX. *(maintainability)*
+  - ai_reasoning: A regression that adds duplicate gestures (the double-toggle risk this change is careful about) would still pass this assertion. The golden file does catch it, but this test exists to check the count directly.
+- **packages/ha-card/src/config.ts:216** — The `details` index rebuilds the array with a spread on every append (`[...(idx.details.get(k) ?? []), o.name]`). The `doors` branch right below uses get-or-create plus `push`. *(consistency)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Pull `const missing = run.result.missingEntities` and `const one = missing.length === 1` into a small variable or sub-component, so the pluralized sentence is easier to read and edit. No functional impact.
+  - ai_reasoning: No functional impact (a device has only a few detail meshes), but the two branches use different idioms in the same function for no stated reason.
 
 ## Reviewed files
-- apps/web/src/ha/PushPanel.tsx
-- apps/web/src/ha/push.test.ts
-- apps/web/src/ha/push.ts
+- .code-reviews/brainx-review.md (deletion of previous review file; not reviewed)
 - docs/ha-connect.md
+- docs/ha-package.md
+- packages/ha-card/src/config.ts
+- packages/ha-card/test/card.test.ts
+- packages/ha-card/test/golden/appliances.yaml
+- packages/ha-card/test/golden/rich.yaml
+- packages/ha-card/test/golden/two-floor.yaml

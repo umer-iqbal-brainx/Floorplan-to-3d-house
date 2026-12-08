@@ -73,6 +73,8 @@ In the editor, each device's properties have an entity picker (`EntityPicker` fr
 
 The domains come from `DEVICE_KIND_DOMAINS` in `packages/plan-schema`. With the list open, Enter keeps the current link unless you highlighted another entity (arrow keys or mouse) or typed.
 
+The app does not create entities in Home Assistant. Each device must link to an entity HA already has: a real device added through its integration (Hue, Tuya, Shelly...), or a helper (Settings > Devices & services > Helpers > Toggle) for testing. On the pushed card, clicking a linked light, fan, TV, AC or switch turns it on or off (`docs/ha-package.md`, Click to toggle).
+
 The list is grouped by area, then domain, and searchable by name, id or area. Without a connection the picker is a plain text field that accepts any valid entity id. Links are saved in the project, not in HA.
 
 Entities without a registry entry (for example YAML template entities without a `unique_id`) have no area and show under "No area". A non-admin account cannot read the registries, so every entity shows under "No area".
