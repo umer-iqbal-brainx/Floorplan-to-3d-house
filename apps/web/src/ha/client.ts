@@ -4,6 +4,7 @@ import {
   type Connection,
   createConnection,
   createLongLivedTokenAuth,
+  ERR_INVALID_HTTPS_TO_HTTP,
   getAuth,
 } from 'home-assistant-js-websocket';
 import { ApiError } from '../api/client';
@@ -107,10 +108,14 @@ export class HaClient {
 
   private async boot() {
     const pending = this.readLoginState();
-    if (pending && new URLSearchParams(this.win.location.search).has('auth_callback')) {
+    const callback = new URLSearchParams(this.win.location.search).has('auth_callback');
+    if (pending && callback) {
       await this.finishLogin(pending);
       return;
     }
+    // A callback with no login in progress (new tab, cleared storage): its single-use code must
+    // not stay in the address bar or history.
+    if (callback) this.cleanCallbackUrl(this.win.location.hash);
     await this.resume();
   }
 
@@ -158,22 +163,27 @@ export class HaClient {
     }
   }
 
-  /** Connects with a long-lived access token, then stores it in the vault. */
-  async connectWithToken(haUrl: string, token: string): Promise<void> {
+  /**
+   * Connects with a long-lived access token, then stores it in the vault. True when connected;
+   * a failure is reported in the status, not thrown.
+   */
+  async connectWithToken(haUrl: string, token: string): Promise<boolean> {
     const url = normaliseHaUrl(haUrl);
     const gen = ++this.generation;
     this.closeConnection();
     this.set({ status: { state: 'connecting', haUrl: url }, entities: NO_ENTITIES });
     try {
+      mixedContent(this.win, url);
       await this.open(createLongLivedTokenAuth(url, token.trim()), 'token', gen);
     } catch (err) {
-      if (gen !== this.generation) return;
+      if (gen !== this.generation) return false;
       this.set({
         status: { state: 'disconnected', vaultReady: true, problem: problemFor(err, url) },
       });
-      return;
+      return false;
     }
     await this.persist(url, { type: 'token', token: token.trim() }, gen);
+    return gen === this.generation && this.snapshot.status.state === 'connected';
   }
 
   /**
@@ -182,6 +192,8 @@ export class HaClient {
    */
   async startLogin(haUrl: string): Promise<void> {
     const url = normaliseHaUrl(haUrl);
+    // The browser blocks the probe below as mixed content: say why rather than "cannot reach".
+    mixedContent(this.win, url);
     // Do not navigate to an address that does not answer: an opaque request only fails when
     // the server cannot be reached.
     try {
@@ -324,12 +336,10 @@ export class HaClient {
     } catch (err) {
       const s = this.snapshot.status;
       if (gen !== this.generation || s.state !== 'connected') return;
-      this.set({
-        status: {
-          ...s,
-          vaultWarning: `Connected for this page only: ${vaultProblem(err).message}`,
-        },
-      });
+      const vaultWarning = `Connected for this page only: ${vaultProblem(err).message}`;
+      // Also in the status restored after a reconnect: the credential is still not saved.
+      if (this.lastConnected) this.lastConnected = { ...this.lastConnected, vaultWarning };
+      this.set({ status: { ...s, vaultWarning } });
     }
   }
 
@@ -396,11 +406,22 @@ export class HaClient {
       await this.resume();
       return;
     }
+    const gen = this.generation;
+    const conn = this.conn;
+    // A drop, reconnect or new connect during the awaits owns the status now.
+    const current = () => {
+      const now = this.snapshot.status;
+      return gen === this.generation && this.conn === conn && now.state === 'connected'
+        ? now
+        : null;
+    };
     try {
-      await this.conn.ping();
+      await conn.ping();
       const integration = await this.checkIntegration();
-      this.set({ status: { ...s, integration } });
+      const now = current();
+      if (now) this.set({ status: { ...now, integration } });
     } catch (err) {
+      if (!current()) return;
       this.set({
         status: {
           state: 'error',
@@ -563,4 +584,11 @@ let shared: HaClient | null = null;
 export function getHaClient(): HaClient {
   shared ??= new HaClient();
   return shared;
+}
+
+/** Throws the https-to-http problem when this page is https and Home Assistant is http. */
+function mixedContent(win: Pick<Window, 'location'>, haUrl: string): void {
+  if (win.location.protocol === 'https:' && haUrl.startsWith('http:')) {
+    throw toHaProblem(ERR_INVALID_HTTPS_TO_HTTP);
+  }
 }

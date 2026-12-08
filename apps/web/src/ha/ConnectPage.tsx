@@ -117,8 +117,8 @@ export function ConnectPage() {
         return;
       }
       void run('connect', async () => {
-        await client.connectWithToken(haUrl, token);
-        setToken('');
+        // Keep the pasted token when the connect fails, so a URL typo does not cost it.
+        if (await client.connectWithToken(haUrl, token)) setToken('');
       });
     }
   };

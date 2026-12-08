@@ -92,6 +92,8 @@ export function PushPanel({ project }: { project: Project }) {
   // A remembered choice that no longer exists falls back to the default dashboard.
   const effective = choice === DEFAULT_DASHBOARD || selected ? choice : DEFAULT_DASHBOARD;
   const selectedIsYaml = selected?.mode === 'yaml';
+  // Until the list is in, a chosen dashboard cannot be checked: never fall back to Overview then.
+  const waitingForList = dashboards === null && choice !== DEFAULT_DASHBOARD;
 
   const choose = (value: string) => {
     setChoice(value);
@@ -172,8 +174,13 @@ export function PushPanel({ project }: { project: Project }) {
         <>
           <label className="field">
             <span>Dashboard</span>
-            <select value={effective} disabled={running} onChange={(e) => choose(e.target.value)}>
+            <select
+              value={waitingForList ? choice : effective}
+              disabled={running || waitingForList}
+              onChange={(e) => choose(e.target.value)}
+            >
               <option value={DEFAULT_DASHBOARD}>Overview (default)</option>
+              {waitingForList ? <option value={choice}>Loading...</option> : null}
               {dashboards?.map((d) => (
                 <option key={d.url_path} value={d.url_path} disabled={d.mode === 'yaml'}>
                   {d.title}
@@ -194,7 +201,14 @@ export function PushPanel({ project }: { project: Project }) {
           ) : null}
           {listError ? (
             <p className="ha-note" data-tone="error" role="alert">
-              {listError}
+              {listError}{' '}
+              <button type="button" className="btn btn-quiet" onClick={() => void loadDashboards()}>
+                Try again
+              </button>
+            </p>
+          ) : waitingForList ? (
+            <p className="muted" role="status">
+              Loading your dashboards...
             </p>
           ) : null}
 
@@ -207,7 +221,7 @@ export function PushPanel({ project }: { project: Project }) {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={running || selectedIsYaml}
+            disabled={running || selectedIsYaml || waitingForList}
             aria-busy={running}
             onClick={() => void onPush()}
           >

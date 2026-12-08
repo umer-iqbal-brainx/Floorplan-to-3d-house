@@ -35,7 +35,7 @@ export interface UpsertResult {
   config: LovelaceConfig;
   action: UpsertAction;
   removedDuplicates: number;
-  /** Path of the view that holds the card. */
+  /** Path of the view that holds the card, or its index when it has no path (HA's URL then). */
   viewPath: string | null;
 }
 
@@ -84,7 +84,7 @@ export function upsertFloor3dCard(
       config,
       action: 'replaced',
       removedDuplicates: dupes.length,
-      viewPath: first.view.path ?? null,
+      viewPath: first.view.path ?? String(config.views.indexOf(first.view)),
     };
   }
 

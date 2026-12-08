@@ -43,6 +43,18 @@ describe('upsertFloor3dCard', () => {
     expect(r.config.views![1]!.cards).toEqual([{ type: 'markdown' }]);
   });
 
+  it('links to a view with no path by its index', () => {
+    const config: LovelaceConfig = {
+      views: [
+        { path: 'home', cards: [] },
+        { title: 'House', cards: [card('old')] },
+      ],
+    };
+    const r = upsertFloor3dCard(config, ID, card('new'));
+    expect(r.action).toBe('replaced');
+    expect(r.viewPath).toBe('1');
+  });
+
   it('leaves other projects and other cards alone', () => {
     const other = { ...card('x'), path: '/local/floorplan3d/other/' };
     const r = upsertFloor3dCard({ views: [{ cards: [other] }] }, ID, card('y'));
