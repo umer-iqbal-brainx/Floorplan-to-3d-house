@@ -1,15 +1,15 @@
 ---
-diff_hash: 279681bd37c0304d1f3457614e7f8e6d201c6673e1d067e5f3b9d34609a0bbd3
-reviewed_at: 2026-11-30T10:43:20Z
+diff_hash: 16a8fbea195718070a23e0badf90287d9ae344bc207e41cbcaaec6a45ddb6621
+reviewed_at: 2026-12-08T09:47:42Z
 ---
 
 ## Summary
 
-M2 export. `packages/geometry` gains `src/export/`: `buildExportScene` (buildHouse output with lights/cameras dropped, transforms baked, vertices welded), `exportGlb` / `sceneToGlb` via three's `GLTFExporter` (with a Node `FileReader` stand-in), `exportObj` / `sceneToObj` with a generated MTL, and `glbStats` / `readGlbJson` / `formatBytes` with a 5 MB budget warning. Tests run the Khronos glTF validator (new dev dependency `gltf-validator@2.0.0-dev.3.10`) and round-trip through GLTFLoader and OBJLoader + MTLLoader. A fixture script writes sample files. `apps/api` adds an `ExportsModule`: `PUT/GET /projects/:id/export.glb`, `GET/DELETE /projects/:id/export`, stored in MinIO at `exports/<projectId>/home.glb`, a raw body parser for `model/gltf-binary` capped at 20 MB, GLB header validation, and project deletion now removes the export too. `apps/web` adds an Export sidebar section (roof/ceilings options, debounced size meter, GLB and OBJ + MTL downloads; GLB is also uploaded as the project's latest export) and an `uploadExport` client call. `docs/export.md` documents it all.
+M3 package, first slice. New workspace package `packages/ha-card` (`@floorplan/ha-card`): `buildCardConfig` builds a floor3d-card v1.5.3 config for a project (builds the house with `HA_GLB_OPTIONS` = no roof, no ceilings, indexes `userData` by floor to bind light devices to their `Light_*` placeholder and door devices to every `Door_*` leaf of their opening, and derives camera keys from the house bounding box in the card's frame); `model.ts` gives the HA folder and model URL helpers (`haProjectFolder`, `cardModelRef`, `haModelUrl`, `splitModelPath`) with whitelisted folder and version strings; `yaml.ts` is a small block-YAML writer that quotes YAML 1.1 booleans and anything not plainly safe. Tests compare two golden YAML files, check every `object_id` exists in the HA GLB scene, and cover the helpers. `pnpm-lock.yaml` adds the new importer only (no new external packages).
 
-Stack: monorepo with no root marker, so each app was reviewed against its own stack: NestJS (`apps/api`) and React (`apps/web`); `packages/geometry` got the general review. Cross-app contract: the web client sends `Content-Type: model/gltf-binary` explicitly, matching the API parser and controller; the response shape matches `ExportInfo` on both sides; the 20 MB cap sits under nginx's `client_max_body_size 21m`. No auth guards on the new endpoints, which is consistent with every existing controller in this POC (no auth layer exists yet); worth revisiting before any multi-user deployment. Downloads are served as `attachment` with `nosniff` and `no-store`; IDs go through `ParseUUIDPipe`; the MTL file name is whitelisted; `fileBaseName` strips path characters. No secrets in the diff.
+Stack: monorepo with no root marker; this package is a plain TypeScript library, so it got the generic review. No secrets. Path inputs are whitelisted (`[a-z0-9_-]{1,64}` folder, `[A-Za-z0-9_-]{1,64}` version), so no path traversal into `/config/www`. Camera math checked against the spike's card-frame shift: the box centre lands at `(minX, 0, minZ)` as the comment says. `DoorCardInfo`, `disposeObject`, `twoFloorFixture` and `ExportOptions` are all exported by `@floorplan/geometry` on this branch, and `buildExportScene` keeps every node name, so the names read from `buildHouse` match the exported GLB.
 
-Checks run: geometry `tsc --noEmit` clean and `vitest run` 129/129 pass; web `tsc --noEmit` and eslint clean, `src/export` tests pass; api `tsc --noEmit` and eslint clean, `exports.e2e.test.ts` 4/4 pass (Testcontainers Postgres). The doc's fixture figures were verified by running `export:fixture`: 87.2 KB, 1,052 triangles, 45 meshes. No Critical, High or Medium issues found; three Low findings below. `diff_hash` is the staged diff excluding `.code-reviews/`, matching the previous reviews' convention. The old `brainx-review.md` belonged to the already-committed M1 merge and is replaced by this fresh review.
+Checks run: `tsc --noEmit` clean, `tsc -p tsconfig.build.json` builds, eslint clean, `vitest run` 13/13 pass. The YAML writer was also fed multi-line names and the output parsed with `yaml@2.9.1` (already in `node_modules`): see the Medium finding. One Medium and three Low findings. `diff_hash` is the staged diff excluding `.code-reviews/`, matching the previous reviews' convention. The old `brainx-review.md` belonged to the already-committed M2 work and is replaced by this fresh review.
 
 ## Findings
 
@@ -17,51 +17,38 @@ Checks run: geometry `tsc --noEmit` clean and `vitest run` 129/129 pass; web `ts
 
 ### High (0)
 
-### Medium (0)
+### Medium (1)
+- **packages/ha-card/src/yaml.ts:22** — Strings with a line break produce YAML that does not parse. `ProjectSchema.name` is `z.string().min(1)` and the API's `name` is only trimmed at the ends, so a project named `"Line1\nLine2"` gives `name: 'Line1` / `Line2'` at column 0, which `yaml@2.9.1` rejects with "Missing closing 'quote". A line of `---` inside the name would end the document instead. Other control characters (for example `\u0007`) are written raw, which the YAML spec does not allow in any scalar. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: The card YAML is meant to be pasted into Home Assistant or written to a file, so one bad project name breaks the whole card. Use a double-quoted scalar with escapes (`\n`, `\t`, `\\`, `\"`, `\xNN`/`\uNNNN` for other control characters) whenever the string has characters outside printable text, or normalise the name to one line in `buildCardConfig`. Add a `yamlScalar('a\nb')` case to the tests that round-trips through a parser.
 
 ### Low (3)
-- **apps/web/src/export/ExportPanel.tsx:128** — The whole size box is an `aria-live="polite"` region, and its contents change after every plan edit and again after each autosave (the `version`/`updatedAt` bump gives a new `project` object). Screen reader users hear "... of 5.0 MB target, Measuring the model" and then the new size and counts repeatedly while they edit. *(accessibility)*
+- **packages/ha-card/src/index.ts:1** — The header points to `docs/ha-package.md`, which does not exist in the repo (only `docs/spikes/floor3d-card.md` does). *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Live updates are useful only for the over-budget warning and the download status, which already have `role="status"`. Drop `aria-live` from `.export-size` (the meter's `aria-valuenow`/`aria-valuetext` is still readable on demand), or limit the announcement to crossing the budget.
+  - ai_reasoning: Add the doc in this milestone or drop the reference until it exists.
 
-- **apps/web/src/export/ExportPanel.tsx:35** — The stats effect depends on the whole `project` object, so it also reruns a full `buildHouse` + weld + GLTF export after autosave responses that only change `version` and `updatedAt` (`useProject.ts:192`), which is about double the work per edit on the main thread. *(efficiency)*
+- **packages/ha-card/src/config.ts:167** — `leaf.card.degrees ?? DOOR_DEGREES` never falls back: `DoorCardInfo.degrees` is a required `number` and geometry always sets it to 90 (`openings.ts:71`). The exported `DOOR_DEGREES` constant therefore has no effect, and changing it would not change the output, which is misleading. *(maintainability)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Cheap for the fixture size today (87 KB), so low impact. If larger plans make the sidebar sluggish, key the effect on the geometry-relevant parts (`floors`, `roof`) rather than the whole object, or move the export to a worker.
+  - ai_reasoning: Either use `leaf.card.degrees` directly and drop `DOOR_DEGREES`, or make the card config the owner of the angle (`degrees: DOOR_DEGREES`) and stop reading it from geometry. One source of truth is enough.
 
-- **apps/web/src/api/client.ts:85** — `ExportInfo` is declared by hand in the web client and again in `apps/api/src/exports/exports.service.ts:18`, while every other request/response type in this client comes from `@floorplan/plan-schema` (`ProjectDto`, `FloorDto`, ...). *(consistency)*
+- **packages/ha-card/src/model.ts:10** — `HA_EXPORT_OPTIONS` is an exported alias of `HA_GLB_OPTIONS` with no stated reason, so the public API has two names for one value from day one. *(consistency)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: The two copies match today, but they can drift silently. Move `ExportInfo` into `@floorplan/plan-schema` and import it in both apps, as the other DTOs do.
+  - ai_reasoning: Keep one name. If the alias exists because callers pass it to `exportGlb`/`buildExportScene` (which take `ExportOptions`), say so in the comment; otherwise remove it from `model.ts` and `index.ts`.
 
 ## Reviewed files
 - .code-reviews/brainx-review.md (replaced by this file)
-- apps/api/src/app.module.ts
-- apps/api/src/app.setup.ts
-- apps/api/src/exports/exports.controller.ts
-- apps/api/src/exports/exports.module.ts
-- apps/api/src/exports/exports.service.ts
-- apps/api/src/exports/glb.ts
-- apps/api/src/projects/projects.service.ts
-- apps/api/test/exports.e2e.test.ts (run: pass)
-- apps/web/src/api/client.ts
-- apps/web/src/export/ExportPanel.tsx
-- apps/web/src/export/export.css
-- apps/web/src/export/files.ts
-- apps/web/src/export/files.test.ts (run: pass)
-- apps/web/src/projects/ProjectWorkspace.tsx
-- docs/export.md (fixture figures verified)
-- packages/geometry/.gitignore
-- packages/geometry/package.json
-- packages/geometry/scripts/export-fixture.mjs (run: works after `build`)
-- packages/geometry/src/export/fileReader.ts
-- packages/geometry/src/export/glb.ts
-- packages/geometry/src/export/index.ts
-- packages/geometry/src/export/obj.ts
-- packages/geometry/src/export/scene.ts
-- packages/geometry/src/export/stats.ts
-- packages/geometry/src/index.ts
-- packages/geometry/test/export.test.ts (run: pass)
-- packages/geometry/test/gltf-validator.d.ts
-- pnpm-lock.yaml (skimmed: adds `gltf-validator@2.0.0-dev.3.10` as a geometry dev dependency only)
+- packages/ha-card/package.json
+- packages/ha-card/src/config.ts
+- packages/ha-card/src/index.ts
+- packages/ha-card/src/model.ts
+- packages/ha-card/src/yaml.ts (output checked with `yaml@2.9.1`)
+- packages/ha-card/test/card.test.ts (run: 13/13 pass)
+- packages/ha-card/test/golden/rich.yaml
+- packages/ha-card/test/golden/two-floor.yaml
+- packages/ha-card/tsconfig.build.json
+- packages/ha-card/tsconfig.json
+- pnpm-lock.yaml (skimmed: adds the `packages/ha-card` importer only, no new external packages)

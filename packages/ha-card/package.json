@@ -1,0 +1,31 @@
+{
+  "name": "@floorplan/ha-card",
+  "version": "0.0.0",
+  "private": true,
+  "description": "floor3d-card config and YAML for a project (Home Assistant).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@floorplan/geometry": "workspace:*",
+    "@floorplan/plan-schema": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "yaml": "2.9.1"
+  }
+}

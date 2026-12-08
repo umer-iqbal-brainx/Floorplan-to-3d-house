@@ -1,0 +1,59 @@
+type: 'custom:floor3d-card'
+name: 'Two floor house'
+path: /local/floorplan3d/3f1c2b4a-8d9e-4f00-a1b2-c3d4e5f60718/
+objfile: home.glb
+backgroundColor: '#202428'
+globalLightPower: 0.3
+header: 'yes'
+editModeNotifications: 'yes'
+camera_position:
+  x: -0.15
+  'y': 16.48
+  z: 6.27
+camera_target:
+  x: -0.15
+  'y': 0
+  z: -8.15
+entities:
+  - entity: light.living_room
+    type3d: light
+    object_id: Light_LivingRoom_01
+    light:
+      lumens: 800
+      distance: 8
+      decay: 2
+      vertical_alignment: bottom
+      shadow: 'no'
+  - entity: binary_sensor.front_door
+    type3d: door
+    object_id: Door_LivingRoom_01
+    door:
+      doortype: swing
+      side: left
+      direction: outer
+      degrees: 90
+  - entity: binary_sensor.door_hall
+    type3d: door
+    object_id: Door_Hall_01
+    door:
+      doortype: swing
+      side: right
+      direction: inner
+      degrees: 90
+  - entity: binary_sensor.door_hall
+    type3d: door
+    object_id: Door_Hall_02
+    door:
+      doortype: swing
+      side: left
+      direction: outer
+      degrees: 90
+  - entity: light.landing
+    type3d: light
+    object_id: Light_Landing_01
+    light:
+      lumens: 800
+      distance: 8
+      decay: 2
+      vertical_alignment: bottom
+      shadow: 'no'
