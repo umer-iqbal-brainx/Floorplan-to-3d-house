@@ -317,12 +317,23 @@ export function VertexHandle(props: { p: Point; S: ToScreen; selected: boolean; 
 export function DeviceShape(props: {
   device: Device;
   at: Point;
+  /** The wall a wall-mounted device hangs on: its marker turns to lie along the wall. */
+  wall?: Pick<Wall, 'a' | 'b'>;
   S: ToScreen;
   selected: boolean;
   C: CanvasColors;
 }) {
-  const { device: d, at, S, selected, C } = props;
+  const { device: d, at, wall, S, selected, C } = props;
   const p = S(at);
+  let rotation = 0;
+  if (wall) {
+    const a = S(wall.a);
+    const b = S(wall.b);
+    rotation = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    // Keep markers upright-ish: a wall drawn right-to-left gives the same angle as left-to-right.
+    if (rotation > 90) rotation -= 180;
+    if (rotation <= -90) rotation += 180;
+  }
   const linked = d.entityId !== null;
   const ink = selected ? C.selection : linked ? C.deviceLinked : C.deviceUnlinked;
   const body = {
@@ -334,8 +345,33 @@ export function DeviceShape(props: {
   };
   const r = 6;
   let shape;
+  const rays = (inner: number, outer: number, n: number, turn = 0) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = turn + (i * 2 * Math.PI) / n;
+      return (
+        <Line
+          key={i}
+          points={[
+            p.x + Math.cos(a) * inner,
+            p.y + Math.sin(a) * inner,
+            p.x + Math.cos(a) * outer,
+            p.y + Math.sin(a) * outer,
+          ]}
+          stroke={ink}
+          strokeWidth={1.5}
+          lineCap="round"
+          listening={false}
+        />
+      );
+    });
   switch (d.kind) {
     case 'light':
+      if (d.variant === 'tube') {
+        shape = (
+          <Rect x={p.x - 11} y={p.y - 3.5} width={22} height={7} cornerRadius={3.5} {...body} />
+        );
+        break;
+      }
       shape = (
         <>
           {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
@@ -360,6 +396,34 @@ export function DeviceShape(props: {
         </>
       );
       break;
+    case 'fan':
+      shape = (
+        <>
+          {rays(r - 1, r + 6, 4, Math.PI / 4)}
+          <Circle x={p.x} y={p.y} radius={r - 1.5} {...body} />
+        </>
+      );
+      break;
+    case 'ac':
+      shape = <Rect x={p.x - 10} y={p.y - 4.5} width={20} height={9} cornerRadius={2} {...body} />;
+      break;
+    case 'tv':
+      shape = (
+        <>
+          <Line
+            points={[p.x - 4, p.y + 8.5, p.x + 4, p.y + 8.5]}
+            stroke={ink}
+            strokeWidth={1.5}
+            lineCap="round"
+            listening={false}
+          />
+          <Rect x={p.x - 9} y={p.y - 6} width={18} height={12} cornerRadius={1.5} {...body} />
+        </>
+      );
+      break;
+    case 'switch':
+      shape = <Rect x={p.x - 4.5} y={p.y - 6} width={9} height={12} cornerRadius={2} {...body} />;
+      break;
     case 'door':
       shape = <Rect x={p.x - 9} y={p.y - 6} width={18} height={12} cornerRadius={6} {...body} />;
       break;
@@ -379,7 +443,13 @@ export function DeviceShape(props: {
   return (
     <Group>
       {selected && <Circle x={p.x} y={p.y} radius={15} fill={C.selectionWash} listening={false} />}
-      {shape}
+      {rotation ? (
+        <Group x={p.x} y={p.y} offsetX={p.x} offsetY={p.y} rotation={rotation}>
+          {shape}
+        </Group>
+      ) : (
+        shape
+      )}
       {/* Hit target for selecting and dragging. */}
       <Circle name="device" id={d.id} x={p.x} y={p.y} radius={12} fill="transparent" />
     </Group>

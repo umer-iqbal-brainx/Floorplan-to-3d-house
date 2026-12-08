@@ -1,6 +1,6 @@
 import { emptyPlanDoc, PlanDocSchema } from '@floorplan/plan-schema';
 import { describe, expect, it } from 'vitest';
-import { deviceAnchor, placeDevice, syncDoorDevices } from './devices';
+import { deviceAnchor, placeDevice, syncDevices } from './devices';
 import { doc, initState, plan, reduce, type Action, type Ctx, type EditorState } from './model';
 import { idGen } from './testUtil';
 
@@ -160,8 +160,118 @@ describe('device helpers', () => {
     expect('error' in r).toBe(true);
   });
 
-  it('syncDoorDevices returns the same plan when nothing changed', () => {
+  it('syncDevices returns the same plan when nothing changed', () => {
     const p = emptyPlanDoc();
-    expect(syncDoorDevices(p)).toBe(p);
+    expect(syncDevices(p)).toBe(p);
+  });
+});
+
+describe('wall, ceiling and floor mounts', () => {
+  /** Wall thickness used by the editor's default wall props. */
+  const half = 0.15 / 2;
+
+  it('places a TV on the wall face on the clicked side, in that room', () => {
+    const { run, click, get } = setup();
+    run({ type: 'setTool', tool: 'device' }, { type: 'setDeviceKind', kind: 'tv' }, click(2, 0.2));
+    const [tv] = plan(get()).devices;
+    expect(tv).toMatchObject({ kind: 'tv', position: { x: 2, y: half } });
+    expect(tv!.mount).toBeUndefined(); // wall is the TV's default mount
+    expect(tv!.wallId).toBe(plan(get()).walls.find((w) => w.a.y === 0 && w.b.y === 0)!.id);
+    const room = plan(get()).rooms.find((r) => r.id === tv!.roomId)!;
+    expect(room.polygon.every((p) => p.x <= 4)).toBe(true);
+    expect(valid(get())).toBe(true);
+  });
+
+  it('asks for a wall when a wall device is clicked in the middle of a room', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'switch' },
+      click(2, 2),
+    );
+    expect(plan(get()).devices).toHaveLength(0);
+    expect(get().message).toMatch(/Click on a wall/);
+  });
+
+  it('places a wall tube light from the tool defaults and a ceiling fan', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceDefaults', mount: 'wall', variant: 'tube' },
+      click(0.3, 2),
+      { type: 'setDeviceKind', kind: 'fan' },
+      click(2, 2),
+    );
+    const [light, fan] = plan(get()).devices;
+    expect(light).toMatchObject({
+      kind: 'light',
+      mount: 'wall',
+      variant: 'tube',
+      position: { x: half, y: 2 },
+    });
+    expect(fan).toMatchObject({ kind: 'fan', position: { x: 2, y: 2 } });
+    expect(fan!.mount).toBeUndefined();
+    expect(valid(get())).toBe(true);
+  });
+
+  it('moves a device between ceiling and wall, and changes the light fitting', () => {
+    const { run, click, get } = setup();
+    run({ type: 'setTool', tool: 'device' }, click(2, 0.6));
+    const id = plan(get()).devices[0]!.id;
+    run({ type: 'setDeviceMount', id, mount: 'wall' });
+    expect(plan(get()).devices[0]).toMatchObject({ mount: 'wall', position: { x: 2, y: half } });
+    run({ type: 'setDeviceMount', id, mount: 'ceiling' });
+    const back = plan(get()).devices[0]!;
+    expect(back.mount).toBeUndefined();
+    expect(back.wallId).toBeUndefined();
+    expect(back.position).toEqual({ x: 2, y: half + 0.5 });
+    run({ type: 'setDeviceVariant', id, variant: 'tube' });
+    expect(plan(get()).devices[0]!.variant).toBe('tube');
+    run({ type: 'setDeviceVariant', id, variant: 'bulb' });
+    expect(plan(get()).devices[0]!.variant).toBeUndefined();
+    expect(valid(get())).toBe(true);
+  });
+
+  it('slides a dragged wall device along its wall', () => {
+    const { run, click, get } = setup();
+    run({ type: 'setTool', tool: 'device' }, { type: 'setDeviceKind', kind: 'ac' }, click(2, 0.2));
+    const id = plan(get()).devices[0]!.id;
+    run({ type: 'moveDevice', id, point: { x: 3, y: 0.7 } });
+    expect(plan(get()).devices[0]!.position).toEqual({ x: 3, y: half });
+  });
+
+  it('keeps wall devices on a moved wall and falls back when the wall is deleted', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'tv' },
+      click(2, 0.2),
+      { type: 'setDeviceKind', kind: 'switch' },
+      click(1, 0.2),
+    );
+    const p0 = plan(get());
+    const wall = p0.walls.find((w) => w.a.y === 0 && w.b.y === 0 && Math.max(w.a.x, w.b.x) <= 4)!;
+    // Move the wall's ends down by 0.5 m: devices follow its face.
+    const moved = {
+      ...p0,
+      walls: p0.walls.map((w) =>
+        w.id === wall.id ? { ...w, a: { ...w.a, y: -0.5 }, b: { ...w.b, y: -0.5 } } : w,
+      ),
+    };
+    const synced = syncDevices(moved);
+    expect(synced.devices.map((d) => d.position.y)).toEqual([-0.5 + half, -0.5 + half]);
+    // Move it 0.3 m into the room (past the stored points): they stay on the room-side face.
+    const inward = syncDevices({
+      ...p0,
+      walls: p0.walls.map((w) =>
+        w.id === wall.id ? { ...w, a: { ...w.a, y: 0.3 }, b: { ...w.b, y: 0.3 } } : w,
+      ),
+    });
+    expect(inward.devices.map((d) => d.position.y)).toEqual([0.3 + half, 0.3 + half]);
+    // Wall gone: the TV stands on the floor, the switch (wall only) is removed.
+    const gone = syncDevices({ ...p0, walls: p0.walls.filter((w) => w.id !== wall.id) });
+    expect(gone.devices).toHaveLength(1);
+    expect(gone.devices[0]).toMatchObject({ kind: 'tv', mount: 'floor' });
+    expect(gone.devices[0]!.wallId).toBeUndefined();
   });
 });

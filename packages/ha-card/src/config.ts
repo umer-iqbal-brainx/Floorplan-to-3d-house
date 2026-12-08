@@ -1,11 +1,12 @@
 import { buildHouse, disposeObject, type DoorCardInfo } from '@floorplan/geometry';
-import type { Device, Project } from '@floorplan/plan-schema';
+import { deviceMount, type Device, type DeviceKind, type Project } from '@floorplan/plan-schema';
 import * as THREE from 'three';
 import { HA_GLB_OPTIONS, splitModelPath, type CardModelRef } from './model.js';
 
 /**
- * floor3d-card v.1.5.3 config, keys as verified in docs/spikes/floor3d-card.md.
- * Only `light` and `door` bindings are emitted (the verified ones).
+ * floor3d-card v.1.5.3 config. `light` and `door` keys are from docs/spikes/floor3d-card.md;
+ * `rotate` and `color` were checked against the card source and in the Docker Home Assistant
+ * (docs/ha-package.md).
  */
 export interface Floor3dLightEntity {
   entity: string;
@@ -15,7 +16,8 @@ export interface Floor3dLightEntity {
     lumens: number;
     distance: number;
     decay: number;
-    vertical_alignment: 'bottom';
+    /** Where the light sits in the placeholder: under a ceiling fitting, mid-height on a wall. */
+    vertical_alignment: 'bottom' | 'middle';
     shadow: 'no';
   };
 }
@@ -32,7 +34,24 @@ export interface Floor3dDoorEntity {
   };
 }
 
-export type Floor3dEntity = Floor3dLightEntity | Floor3dDoorEntity;
+/** Spins the mesh about its bounding-box centre while the entity is on (a ceiling fan). */
+export interface Floor3dRotateEntity {
+  entity: string;
+  type3d: 'rotate';
+  object_id: string;
+  rotate: { round_per_second: number; axis: 'y' };
+}
+
+/** Recolours the mesh while the entity is in one of the states (AC, TV, switch, sensor). */
+export interface Floor3dColorEntity {
+  entity: string;
+  type3d: 'color';
+  object_id: string;
+  colorcondition: { state: string; color: string }[];
+}
+
+export type Floor3dEntity =
+  Floor3dLightEntity | Floor3dDoorEntity | Floor3dRotateEntity | Floor3dColorEntity;
 
 export interface Vec3 {
   x: number;
@@ -61,16 +80,39 @@ export type BuildCardOptions = (CardModelRef | { modelPath: string }) & { name?:
 export const LIGHT_LUMENS = 800;
 /** Light range in metres (the card's default of 600 assumes centimetres). */
 export const LIGHT_DISTANCE_M = 8;
+/** Fan turns per second at full speed (the card scales it by the fan's `percentage`). */
+export const FAN_TURNS_PER_SECOND = 1;
+
+const on = (color: string, ...states: string[]) => states.map((state) => ({ state, color }));
+
+/**
+ * Colour per state for the kinds bound with `color`. States not listed keep the model colour,
+ * so `off` (and `unavailable`) always shows the plain placeholder.
+ */
+export const COLOR_CONDITIONS: Partial<Record<DeviceKind, { state: string; color: string }[]>> = {
+  ac: [
+    ...on('#5ab4f0', 'cool'),
+    ...on('#f0915a', 'heat'),
+    ...on('#7dd3a8', 'heat_cool', 'auto'),
+    ...on('#b9a3e8', 'dry'),
+    ...on('#a8dcef', 'fan_only'),
+  ],
+  tv: on('#3d8bfd', 'on', 'playing', 'paused', 'idle', 'buffering'),
+  switch: on('#ffc94d', 'on'),
+  /** `binary_sensor` only (motion, smoke, leak...): `on` = detected. */
+  sensor: on('#ff6b5b', 'on'),
+};
 
 /**
  * The floor3d-card config for a project. Builds the house with `HA_GLB_OPTIONS` to read the
  * node names the GLB will have, so the GLB must be exported with the same project and options.
  *
  * - Only devices with an `entityId` are bound.
- * - Light devices bind their placeholder mesh (`Light_<Room>_NN`).
+ * - Lights bind their placeholder (`Light_<Room>_NN`) as a point light.
+ * - Fans spin their blades (`rotate`); AC, TV, switch and sensor recolour (`COLOR_CONDITIONS`).
  * - Door devices bind every leaf of their opening (`Door_<Room>_NN`; a double door has two),
  *   with `side`, `direction` and `doortype` from the leaf (docs/spikes/floor3d-card.md, Door rules).
- * - Cover and sensor devices have placeholder meshes but no binding yet (card keys unverified).
+ * - Covers have a placeholder mesh but no binding yet (the card's `cover` keys are unverified).
  *
  * Pure and synchronous; works in the browser and in Node.
  */
@@ -136,25 +178,8 @@ function indexNodes(house: THREE.Object3D): NodeIndex {
 }
 
 function bind(d: Device, entity: string, floorId: string, nodes: NodeIndex): Floor3dEntity[] {
-  if (d.kind === 'light') {
-    const objectId = nodes.devices.get(key(floorId, d.id));
-    if (!objectId) return [];
-    return [
-      {
-        entity,
-        type3d: 'light',
-        object_id: objectId,
-        light: {
-          lumens: LIGHT_LUMENS,
-          distance: LIGHT_DISTANCE_M,
-          decay: 2,
-          vertical_alignment: 'bottom',
-          shadow: 'no',
-        },
-      },
-    ];
-  }
-  if (d.kind === 'door' && d.openingId) {
+  if (d.kind === 'door') {
+    if (!d.openingId) return [];
     return (nodes.doors.get(key(floorId, d.openingId)) ?? []).map((leaf) => ({
       entity,
       type3d: 'door',
@@ -166,6 +191,40 @@ function bind(d: Device, entity: string, floorId: string, nodes: NodeIndex): Flo
         degrees: leaf.card.degrees,
       },
     }));
+  }
+  const objectId = nodes.devices.get(key(floorId, d.id));
+  if (!objectId) return [];
+  if (d.kind === 'fan') {
+    return [
+      {
+        entity,
+        type3d: 'rotate',
+        object_id: objectId,
+        rotate: { round_per_second: FAN_TURNS_PER_SECOND, axis: 'y' },
+      },
+    ];
+  }
+  const colors = COLOR_CONDITIONS[d.kind];
+  // Only on/off sensors change colour; a temperature or humidity sensor has nothing to show.
+  if (d.kind === 'sensor' && !entity.startsWith('binary_sensor.')) return [];
+  if (colors) {
+    return [{ entity, type3d: 'color', object_id: objectId, colorcondition: colors }];
+  }
+  if (d.kind === 'light') {
+    return [
+      {
+        entity,
+        type3d: 'light',
+        object_id: objectId,
+        light: {
+          lumens: LIGHT_LUMENS,
+          distance: LIGHT_DISTANCE_M,
+          decay: 2,
+          vertical_alignment: deviceMount(d) === 'wall' ? 'middle' : 'bottom',
+          shadow: 'no',
+        },
+      },
+    ];
   }
   return [];
 }

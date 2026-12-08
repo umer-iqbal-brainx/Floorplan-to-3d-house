@@ -67,7 +67,8 @@ Opening   { id, wallId, kind: 'door'|'window'|..., t /*0..1 along wall*/, widthM
             hinge: 'start'|'end', swing: 'left'|'right' }
 Stair     { id, polygon, treads, direction, fromFloorId, toFloorId }
 Room      { id, label, polygon[] }   // from the wall graph, labels from AI or user
-Device    { id, kind: 'light'|'door'|'cover'|'sensor', position, roomId, entityId, openingId? }
+Device    { id, kind: 'light'|'fan'|'ac'|'tv'|'switch'|'sensor'|'cover'|'door', position, roomId, entityId,
+            openingId?, mount?: 'ceiling'|'wall'|'floor', wallId?, variant?: 'bulb'|'tube' }
 ```
 
 Metres everywhere after scaling. Pixels exist only in the image layer and the raw AI response.

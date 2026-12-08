@@ -3,14 +3,25 @@
  * into these actions and draw the result. Every document change goes through `commit`, which
  * keeps openings inside their walls, re-detects rooms and records an undo step.
  */
-import type { DeviceKind, OpeningKind, PlanDoc, Point, Stair } from '@floorplan/plan-schema';
+import {
+  DEVICE_MOUNTS,
+  type DeviceKind,
+  type DeviceMount,
+  type LightVariant,
+  type OpeningKind,
+  type PlanDoc,
+  type Point,
+  type Stair,
+} from '@floorplan/plan-schema';
 import {
   deleteDevices,
   deviceNear,
   moveDevice,
   placeDevice,
   setDeviceEntity,
-  syncDoorDevices,
+  setDeviceMount,
+  setDeviceVariant,
+  syncDevices,
 } from './devices';
 import { dist, pointInPolygon, round } from './geom';
 import { canRedo, canUndo, initHistory, push, redo, undo, type History } from './history';
@@ -88,6 +99,10 @@ export interface EditorState {
   doorKind: OpeningKind;
   /** Kind placed by the device tool. */
   deviceKind: DeviceKind;
+  /** Mount for new devices (reset to the kind's default when the kind changes). */
+  deviceMount: DeviceMount | null;
+  /** Fitting for new lights. */
+  deviceVariant: LightVariant;
   /** Defaults for new walls. */
   wallProps: WallProps;
   /** Last validation message for the user (e.g. "click on a wall"). */
@@ -113,6 +128,9 @@ export type Action =
   | { type: 'setTool'; tool: Tool }
   | { type: 'setDoorKind'; kind: OpeningKind }
   | { type: 'setDeviceKind'; kind: DeviceKind }
+  | { type: 'setDeviceDefaults'; mount?: DeviceMount; variant?: LightVariant }
+  | { type: 'setDeviceMount'; id: string; mount: DeviceMount }
+  | { type: 'setDeviceVariant'; id: string; variant: LightVariant }
   | { type: 'moveDevice'; id: string; point: Point }
   | { type: 'setDeviceEntity'; id: string; entityId: string | null }
   | { type: 'setWallDefaults'; props: Partial<WallProps> }
@@ -150,6 +168,8 @@ export function initState(doc: EditorDoc, ctx: Pick<Ctx, 'newId'>): EditorState 
     scalePoints: [],
     doorKind: 'door',
     deviceKind: 'light',
+    deviceMount: DEVICE_MOUNTS.light[0] ?? null,
+    deviceVariant: 'bulb',
     wallProps: { thicknessM: 0.15, exterior: false },
     message: null,
   };
@@ -189,7 +209,7 @@ function commit(s: EditorState, ctx: Ctx, next: EditorDoc): EditorState {
   if (next === prev || JSON.stringify(next) === JSON.stringify(prev)) return s;
   let p = clampAllOpenings(next.plan);
   if (p.walls !== prev.plan.walls) p = withRooms(p, ctx.newId);
-  p = syncDoorDevices(p);
+  p = syncDevices(p);
   return { ...s, history: push(s.history, { ...next, plan: p }), message: null };
 }
 
@@ -248,7 +268,26 @@ function reduceInner(s: EditorState, a: Action, ctx: Ctx): EditorState {
     case 'setDoorKind':
       return { ...s, doorKind: a.kind };
     case 'setDeviceKind':
-      return { ...s, deviceKind: a.kind, message: null };
+      return {
+        ...s,
+        deviceKind: a.kind,
+        deviceMount: DEVICE_MOUNTS[a.kind][0] ?? null,
+        message: null,
+      };
+    case 'setDeviceDefaults':
+      return {
+        ...s,
+        deviceMount:
+          a.mount && DEVICE_MOUNTS[s.deviceKind].includes(a.mount) ? a.mount : s.deviceMount,
+        deviceVariant: a.variant ?? s.deviceVariant,
+        message: null,
+      };
+    case 'setDeviceMount': {
+      const r = setDeviceMount(plan(s), a.id, a.mount);
+      return 'error' in r ? { ...s, message: r.error } : commitPlan(s, ctx, r);
+    }
+    case 'setDeviceVariant':
+      return commitPlan(s, ctx, setDeviceVariant(plan(s), a.id, a.variant));
     case 'moveDevice':
       return commitPlan(s, ctx, moveDevice(plan(s), a.id, a.point));
     case 'setDeviceEntity':
@@ -361,7 +400,10 @@ function click(s: EditorState, input: PointerInput, ctx: Ctx): EditorState {
       // Clicking an existing marker selects it instead of stacking a second device on it.
       const hit = deviceNear(p, input.point, input.toleranceM);
       if (hit) return { ...s, selection: { kind: 'device', id: hit.id }, message: null };
-      const r = placeDevice(p, s.deviceKind, input.point, ctx.newId('device'), input.toleranceM);
+      const r = placeDevice(p, s.deviceKind, input.point, ctx.newId('device'), input.toleranceM, {
+        mount: s.deviceMount ?? undefined,
+        variant: s.deviceVariant,
+      });
       if ('error' in r) {
         const selection = r.selectId ? { kind: 'device' as const, id: r.selectId } : s.selection;
         return { ...s, selection, message: r.error };

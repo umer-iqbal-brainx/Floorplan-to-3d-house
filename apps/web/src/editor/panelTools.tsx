@@ -163,7 +163,14 @@ export function PlanSection({ state, dispatch }: { state: EditorState; dispatch:
           </select>
         </label>
       )}
-      {state.tool === 'device' && <DeviceKindPicker kind={state.deviceKind} dispatch={dispatch} />}
+      {state.tool === 'device' && (
+        <DeviceKindPicker
+          kind={state.deviceKind}
+          mount={state.deviceMount}
+          variant={state.deviceVariant}
+          dispatch={dispatch}
+        />
+      )}
       <Row label="Scale">{doc(state).mPerPx.toPrecision(4)} m/px</Row>
       <Row label="Walls">{p.walls.length}</Row>
       <Row label="Doors/windows">{p.openings.length}</Row>

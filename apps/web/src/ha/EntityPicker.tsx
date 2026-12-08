@@ -18,9 +18,13 @@ export interface EntityPickerProps {
 
 const PLACEHOLDER: Record<DeviceKind, string> = {
   light: 'light.kitchen',
-  door: 'binary_sensor.front_door',
+  fan: 'fan.bedroom',
+  ac: 'climate.living_room',
+  tv: 'media_player.living_room_tv',
+  switch: 'switch.desk_plug',
+  sensor: 'binary_sensor.hall_motion',
   cover: 'cover.garage',
-  sensor: 'sensor.temperature',
+  door: 'binary_sensor.front_door',
 };
 
 export function EntityPicker({ kind, value, onChange, id }: EntityPickerProps) {

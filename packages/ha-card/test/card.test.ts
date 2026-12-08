@@ -57,6 +57,31 @@ function richFixture(): Project {
   return p;
 }
 
+/** Fixture plus one linked device of every new kind and mount, in the living room (x 0-6, y 0-8). */
+function applianceFixture(): Project {
+  const p = fixture();
+  const t = p.floors[0]!.plan.walls.find((w) => w.id === 'g-w')!.thicknessM;
+  const at = (x: number, y: number) => ({ position: { x, y }, roomId: 'r-living' });
+  p.floors[0]!.plan.devices.push(
+    { id: 'fan', kind: 'fan', ...at(3, 2), entityId: 'fan.living_room' },
+    { id: 'ac', kind: 'ac', ...at(t / 2, 6), entityId: 'climate.living_room', wallId: 'g-w' },
+    { id: 'tv', kind: 'tv', ...at(t / 2, 3), entityId: 'media_player.living_tv', wallId: 'g-w' },
+    { id: 'sw', kind: 'switch', ...at(1, t / 2), entityId: 'switch.living_plug', wallId: 'g-s1' },
+    { id: 'pir', kind: 'sensor', ...at(5, 7), entityId: 'binary_sensor.living_motion' },
+    {
+      id: 'tube',
+      kind: 'light',
+      variant: 'tube',
+      mount: 'wall',
+      ...at(t / 2, 1.5),
+      entityId: 'light.living_tube',
+      wallId: 'g-w',
+    },
+    { id: 'cover', kind: 'cover', ...at(5, 1), entityId: 'cover.living_blind' },
+  );
+  return p;
+}
+
 describe('model location', () => {
   it('uses the lowercased project id as folder', () => {
     expect(haProjectFolder('ABC-def_1')).toBe('abc-def_1');
@@ -88,6 +113,43 @@ describe('model location', () => {
 });
 
 describe('buildCardConfig', () => {
+  it('binds fans, AC, TV, switches, binary sensors and wall lights', async () => {
+    const config = buildCardConfig(applianceFixture(), cardModelRef(PROJECT_ID));
+    await expect(toYaml(config)).toMatchFileSnapshot('golden/appliances.yaml');
+    const by = (e: string) => config.entities.filter((x) => x.entity === e);
+    expect(by('fan.living_room')).toEqual([
+      {
+        entity: 'fan.living_room',
+        type3d: 'rotate',
+        object_id: 'Fan_LivingRoom_01',
+        rotate: { round_per_second: 1, axis: 'y' },
+      },
+    ]);
+    expect(by('climate.living_room')[0]).toMatchObject({
+      type3d: 'color',
+      object_id: 'AC_LivingRoom_01',
+    });
+    expect(by('media_player.living_tv')[0]).toMatchObject({
+      type3d: 'color',
+      object_id: 'TV_LivingRoom_01',
+    });
+    expect(by('switch.living_plug')[0]).toMatchObject({
+      type3d: 'color',
+      object_id: 'Switch_LivingRoom_01',
+    });
+    expect(by('binary_sensor.living_motion')[0]).toMatchObject({ type3d: 'color' });
+    expect(by('light.living_tube')[0]).toMatchObject({
+      type3d: 'light',
+      light: { vertical_alignment: 'middle' },
+    });
+    // Covers stay unbound.
+    expect(by('cover.living_blind')).toEqual([]);
+    // Every bound object exists in the HA GLB.
+    const names = new Set<string>();
+    buildHouse(applianceFixture(), HA_GLB_OPTIONS).traverse((o) => names.add(o.name));
+    for (const e of config.entities) expect(names.has(e.object_id)).toBe(true);
+  });
+
   it('matches the golden YAML for the fixture', async () => {
     const config = buildCardConfig(fixture(), {
       modelPath: haModelUrl(PROJECT_ID, '0123456789ab'),
@@ -133,7 +195,7 @@ describe('buildCardConfig', () => {
     expect(hall.map((e) => e.object_id)).toEqual(['Door_Hall_01', 'Door_Hall_02']);
     const sides = hall.map((e) => (e.type3d === 'door' ? e.door.side : null));
     expect(new Set(sides).size).toBe(2);
-    // Unlinked devices and unverified kinds (sensor) are not bound.
+    // Unlinked devices and numeric sensors (nothing to show) are not bound.
     expect(byEntity('sensor.kitchen_temperature')).toEqual([]);
     expect(config.entities.some((e) => e.object_id.startsWith('Light_Kitchen'))).toBe(false);
   });

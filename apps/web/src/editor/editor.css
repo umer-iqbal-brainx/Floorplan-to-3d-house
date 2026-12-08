@@ -455,7 +455,8 @@
   margin: var(--fp-space-3) 0 var(--fp-space-1);
 }
 
-.pe-entity > label {
+.pe-entity > label,
+.pe-entity > .pe-field-label {
   color: var(--fp-color-graphite);
   font-size: var(--fp-text-sm);
 }
@@ -488,4 +489,18 @@
   .pe-kind {
     transition: none;
   }
+}
+
+/* Mount and light fitting: compact segmented rows under the device kinds. */
+.pe-choice {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+
+.pe-entity > .pe-choice {
+  margin-bottom: 0;
+}
+
+.pe-choice .pe-kind {
+  justify-content: center;
+  min-height: 32px;
 }

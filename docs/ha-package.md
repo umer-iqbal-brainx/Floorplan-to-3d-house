@@ -4,20 +4,27 @@
 
 ## Devices in the editor
 
-The **Device** tool (key `E`) places Home Assistant devices on the plan. They are stored in the floor's `PlanDoc.devices` (`Device` in `packages/plan-schema`, unchanged).
+The **Device** tool (key `E`) places Home Assistant devices on the plan. They are stored in the floor's `PlanDoc.devices` (`Device` in `packages/plan-schema`). Pick the kind, then (where there is a choice) the fitting and what it is mounted on, then click.
 
-| Kind | Placed | In the 3D model | Card binding |
+| Kind | Mounts (default first) | In the 3D model | Card binding |
 |---|---|---|---|
-| Light | Click inside a room | `Light_<Room>_NN`, 0.2 x 0.06 x 0.2 m under the ceiling | `type3d: light` |
-| Door sensor | Click a door opening (door, double, sliding or garage door) | Binds the door leaf `Door_<Room>_NN` (a double door has two) | `type3d: door` |
-| Cover | Click inside a room | `Cover_<Room>_NN`, 8 cm cube | none yet (keys not verified) |
-| Sensor | Click inside a room | `Sensor_<Room>_NN`, 8 cm cube | none yet (keys not verified) |
+| Light (bulb or tube light) | ceiling, wall | `Light_<Room>_NN`. Bulb 0.2 x 0.06 x 0.2 m; tube 1.2 m long, along the room's long side on a ceiling, along the wall on a wall (centre 2.0 to 2.1 m) | `light`: a point light, `vertical_alignment` bottom (ceiling) or middle (wall) |
+| Ceiling fan | ceiling | `Fan_<Room>_NN`, two crossed 1.2 m blades 0.25 m under the ceiling | `rotate` about y, 1 turn/s (scaled by the fan's `percentage`) |
+| Air conditioner | wall, ceiling | `AC_<Room>_NN`: wall split unit 0.9 x 0.3 x 0.22 m at 2.2 m, or 0.6 m ceiling cassette | `color`: cool blue, heat orange, auto green, dry violet, fan_only pale blue |
+| TV | wall, floor | `TV_<Room>_NN`, 1.2 x 0.7 m screen, centre 1.3 m on a wall or 0.9 m standing | `color`: blue while `on`, `playing`, `paused`, `idle` or `buffering` |
+| Switch or plug | wall | `Switch_<Room>_NN`, 8 x 12 cm plate at 1.2 m | `color`: yellow while `on` |
+| Sensor | ceiling, wall | `Sensor_<Room>_NN`, 10 cm puck on the ceiling or 8 cm box at 2.2 m | `color`: red while `on`, `binary_sensor` entities only (a temperature sensor is not bound) |
+| Cover | none | `Cover_<Room>_NN`, 8 cm cube at 1.5 m | none yet (keys not verified) |
+| Door sensor | on its door | binds the door leaf `Door_<Room>_NN` (a double door has two) | `door` |
 
-- A light, cover or sensor belongs to the smallest room under the click. Dragging it with Select moves it into the room it lands in; dropping it outside every room leaves it where it was.
+- Ceiling and floor devices belong to the smallest room under the click. Dragging one with Select moves it into the room it lands in; dropping it outside every room leaves it where it was.
+- Wall devices (`mount: 'wall'`, `wallId`) are placed by clicking on or next to a wall, on the room's side. They sit on that wall face, slide along walls when dragged, and follow the wall when it moves. If the wall is deleted they drop to the kind's other mount (a wall TV stands on the floor, a wall light goes to the ceiling); a switch, which only goes on walls, is removed.
+- The properties panel can switch a device between mounts (to a wall: the nearest wall within 2 m) and a light between bulb and tube.
 - A door sensor belongs to the room the door swings into (else the other side). It stays at the door's centre, follows the door when the door is dragged, and is removed when the door is deleted or turned into a window. One door sensor per door.
-- Markers show the kind by shape (light: circle with rays, door: rounded badge, cover: square, sensor: diamond). Filled = linked to an entity, hollow and dashed = not linked.
-- The properties panel shows type, room, the door it is attached to, and the **Home Assistant entity** field (`EntityPicker` from `apps/web/src/ha`). Without an HA connection it is a typed entity id (`domain.object_id`); with m3-connect's picker it lists matching entities. Clearing the field unlinks the device.
+- Markers show the kind by shape (light: rays, or a capsule for a tube; fan: blades; AC: wide box; TV: screen on a stand; switch: plate; door: rounded badge; cover: square; sensor: diamond). Filled = linked to an entity, hollow and dashed = not linked.
+- The properties panel has the **Home Assistant entity** field (`EntityPicker` from `apps/web/src/ha`). Without an HA connection it is a typed entity id (`domain.object_id`); with m3-connect's picker it lists matching entities (`DEVICE_KIND_DOMAINS` in `plan-schema` says which domains fit each kind). Clearing the field unlinks the device.
 - Door sensors should be `binary_sensor` entities with `device_class: door` (`on` = open).
+- `mount`, `wallId` and `variant` are optional, so older plans stay valid; an omitted `mount` means the kind's default. The API validates plans with the same schema, so a running API must be rebuilt to keep these fields.
 
 Node names come from `packages/geometry` and are unchanged by M3 (hierarchy in `docs/plan.md` section 4). They do not depend on the entity id, so linking or relinking an entity never renames a node.
 
@@ -35,7 +42,7 @@ haModelUrl(projectId, version?)        // the same as one URL
 
 `buildCardConfig` builds the house with `HA_GLB_OPTIONS` to read node names and the bounding box. It is pure and synchronous (browser and Node). The GLB that goes with the config must be exported from the same project with `HA_GLB_OPTIONS`.
 
-Output (keys verified in the spike):
+Output (`light` and `door` keys verified in the spike; `rotate` and `color` from the card source, checked in the Docker Home Assistant):
 
 ```yaml
 type: 'custom:floor3d-card'
@@ -57,6 +64,14 @@ entities:
     type3d: door
     object_id: Door_LivingRoom_01
     door: {doortype: swing, side: left, direction: outer, degrees: 90}
+  - entity: fan.living_room
+    type3d: rotate
+    object_id: Fan_LivingRoom_01
+    rotate: {round_per_second: 1, axis: 'y'}
+  - entity: climate.living_room
+    type3d: color
+    object_id: AC_LivingRoom_01
+    colorcondition: [{state: cool, color: '#5ab4f0'}, {state: heat, color: '#f0915a'}, ...]
 ```
 
 - Only devices with an entity id are bound. Lights bind their placeholder; door sensors bind every leaf of their opening, with `side`, `direction` and `doortype` taken from the leaf (geometry computes them with the spike's door rules).
@@ -114,10 +129,14 @@ The test instance (`infra/docker-compose.ha.yml`) has `light.light_livingroom`, 
 
 Checked on 2026-12-08 with HA 2026.11.3 and a 4 x 3 m room (door on the south wall, `swing: left`). The zip came from the app button; the card loaded `home.glb?v=<hash>` from `/local/`. The light lit the room on `on` and went dark on `off`. The door leaf rotated to +90 degrees (`outer`, the swing side in the plan) on `on` and back to 0 on `off`, about its left hinge.
 
+Also checked on 2026-12-08, same room, with stand-in helpers (`input_boolean.fp3d_fan`, `fp3d_tv`, `fp3d_switch`, `input_select.fp3d_ac` with off/cool/heat, `binary_sensor.door_kitchen` as the sensor, `light.light_kitchen` as a wall tube light). The fan turned 1 turn per second about its own centre, the AC turned blue on cool and orange on heat, the TV blue, the switch yellow, the sensor red, and the wall tube light lit the room; all went back to the model colour on off.
+
 The check ran in the hidden browser pane of the Claude app, where floor3d-card thinks it is covered and stops its animation loop (see the spike's card quirks). The light changes without the loop, but the door tween froze until the loop was run by hand. In a normal visible browser tab this should not happen; it was not checked there.
 
 ## Known limits
 
-- Cover and sensor devices get a placeholder mesh but no card binding (the card's `cover` and `text` keys were not verified in the spike).
+- Covers get a placeholder mesh but no card binding (the card's `cover` keys are not verified). Numeric sensors (temperature, humidity) are not bound; the card's `text` type could show them later.
+- Wall fans, floor lamps and pedestal fans are not modelled: a fan spins about a vertical axis only, which is right for a ceiling fan.
+- Placeholders are plain boxes in the device colour; the card recolours or lights them, it does not swap in real models.
 - Several floors are stacked in one card; the top-down camera mostly shows the top floor.
 - `/local/` has no auth: anyone who can reach Home Assistant can fetch the model.

@@ -133,6 +133,7 @@ export function EditorCanvas(props: EditorCanvasProps) {
             key={d.id}
             device={d}
             at={deviceAnchor(shown, d)}
+            wall={d.wallId ? shown.walls.find((w) => w.id === d.wallId) : undefined}
             S={S}
             selected={isSel('device', d.id)}
             C={C}

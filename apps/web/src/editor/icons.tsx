@@ -105,7 +105,7 @@ export const FitIcon = () => (
   </Svg>
 );
 
-/** Device kinds; the same shapes mark devices on the plan (circle, door badge, square, diamond). */
+/** Device kinds; the plan markers echo these shapes (rays, blades, wide box, screen, plate...). */
 export function DeviceKindIcon({ kind }: { kind: DeviceKind }) {
   return <>{DEVICE_ICONS[kind]}</>;
 }
@@ -115,6 +115,30 @@ const DEVICE_ICONS: Record<DeviceKind, ReactNode> = {
     <Svg>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" />
+    </Svg>
+  ),
+  fan: (
+    <Svg>
+      <circle cx="12" cy="12" r="2" />
+      <path d="M12 10c-1-3 0-6 3-6.5 1.5 1.5 0 5-3 6.5zM14 12c3-1 6 0 6.5 3-1.5 1.5-5 0-6.5-3zM12 14c1 3 0 6-3 6.5-1.5-1.5 0-5 3-6.5zM10 12c-3 1-6 0-6.5-3 1.5-1.5 5 0 6.5 3z" />
+    </Svg>
+  ),
+  ac: (
+    <Svg>
+      <rect x="3" y="5" width="18" height="8" rx="1.5" />
+      <path d="M6 10h12M8 16.5c0 1.5-1 2-1 3.5M12 16.5c0 1.5-1 2-1 3.5M16 16.5c0 1.5-1 2-1 3.5" />
+    </Svg>
+  ),
+  tv: (
+    <Svg>
+      <rect x="3" y="4" width="18" height="12" rx="1.5" />
+      <path d="M9 20h6M12 16v4" />
+    </Svg>
+  ),
+  switch: (
+    <Svg>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <rect x="10" y="7" width="4" height="6" rx="1" />
     </Svg>
   ),
   door: (
