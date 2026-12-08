@@ -132,10 +132,7 @@ function CameraRig({
 
   useEffect(() => {
     const { position, target } = framing(visibleBounds(houseRef.current), FOV, topDown);
-    if (camera instanceof THREE.PerspectiveCamera) {
-      camera.fov = FOV;
-      camera.updateProjectionMatrix();
-    }
+    setLens(camera, FOV);
     camera.position.copy(position);
     camera.lookAt(target);
     controls.current?.target.copy(target);
@@ -152,6 +149,13 @@ function CameraRig({
       maxPolarAngle={Math.PI / 2 - 0.02}
     />
   );
+}
+
+/** Sets a perspective camera's vertical field of view (no-op for other cameras). */
+function setLens(camera: THREE.Camera, fov: number) {
+  if (!(camera instanceof THREE.PerspectiveCamera) || camera.fov === fov) return;
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
 }
 
 /** Glide time through a wall. */
@@ -262,19 +266,16 @@ function WallPassZoom({
     const g = glide.current;
     if (!g && lens.current !== null && camera instanceof THREE.PerspectiveCamera) {
       const fov = THREE.MathUtils.lerp(camera.fov, lens.current, 0.2);
-      camera.fov = Math.abs(fov - lens.current) < 0.1 ? lens.current : fov;
-      if (camera.fov === lens.current) lens.current = null;
-      camera.updateProjectionMatrix();
+      const done = Math.abs(fov - lens.current) < 0.1;
+      setLens(camera, done ? lens.current : fov);
+      if (done) lens.current = null;
     }
     if (!g || !controls) return;
     const k = g.ms > 0 ? Math.min(1, (performance.now() - g.start) / g.ms) : 1;
     const e = 1 - Math.pow(1 - k, 3);
     camera.position.lerpVectors(g.from, g.to.position, e);
     controls.target.lerpVectors(g.fromTarget, g.to.target, e);
-    if (camera instanceof THREE.PerspectiveCamera) {
-      camera.fov = THREE.MathUtils.lerp(g.fromFov, g.to.room ? ROOM_FOV : FOV, e);
-      camera.updateProjectionMatrix();
-    }
+    setLens(camera, THREE.MathUtils.lerp(g.fromFov, g.to.room ? ROOM_FOV : FOV, e));
     controls.update();
     if (k >= 1) glide.current = null;
   });
