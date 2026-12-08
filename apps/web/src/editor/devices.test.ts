@@ -318,4 +318,47 @@ describe('wall, ceiling and floor mounts', () => {
     ]);
     expect(valid(get())).toBe(true);
   });
+
+  it('keeps wall devices out of door and window spans', () => {
+    const { run, click, get } = setup();
+    const door = plan(get()).openings[0]!;
+    const span = door.widthM / 2;
+    // A switch clicked in the doorway of the x = 4 wall goes just past the door's edge.
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'switch' },
+      click(3.8, 2.1),
+      { type: 'setDeviceKind', kind: 'tv' },
+      click(3.8, 1.9),
+    );
+    const [sw, tv] = plan(get()).devices;
+    expect(sw!.position.x).toBeCloseTo(4 - half);
+    expect(sw!.position.y).toBeCloseTo(2 + span + 0.043, 2);
+    // A 1.2 m TV clears the door by its half width.
+    expect(tv!.position.y).toBeCloseTo(2 - span - 0.6, 2);
+    // Dragging the switch into the doorway leaves it beside the door.
+    run({ type: 'moveDevice', id: sw!.id, point: { x: 3.8, y: 2 } });
+    const moved = plan(get()).devices[0]!;
+    expect(Math.abs(moved.position.y - 2)).toBeGreaterThanOrEqual(span);
+    expect(valid(get())).toBe(true);
+  });
+
+  it('moves a wall device out of a door added or dragged over it', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'switch' },
+      click(1, 0.2),
+      { type: 'setTool', tool: 'door' },
+      click(1, 0),
+    );
+    const door = plan(get()).openings.find((o) => o.wallId === plan(get()).devices[0]!.wallId)!;
+    const sw = plan(get()).devices[0]!;
+    const wall = plan(get()).walls.find((w) => w.id === sw.wallId)!;
+    const L = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
+    const along = Math.abs(sw.position.x - wall.a.x);
+    // Clear of the door span by the switch's half width.
+    expect(Math.abs(along - door.t * L)).toBeGreaterThanOrEqual(door.widthM / 2 + 0.043 - 1e-6);
+    expect(valid(get())).toBe(true);
+  });
 });

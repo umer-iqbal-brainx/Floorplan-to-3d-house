@@ -21,6 +21,7 @@ import {
   type Room,
   type Wall,
 } from '@floorplan/plan-schema';
+import { deviceSpec } from '@floorplan/geometry';
 import { closestOnSegment, dist, pointInPolygon, round, signedArea } from './geom';
 import { isDoorKind } from './openings';
 import { nearestRoom } from './roomLabels';
@@ -148,18 +149,58 @@ export interface WallSpot {
 
 /**
  * Point on `w`'s face nearest to `p`, kept a little inside the wall's ends. The face is on `p`'s
- * side, or on `side` (+1 = left of a -> b) when given.
+ * side, or on `side` (+1 = left of a -> b) when given. `t` is the distance along the wall.
  */
-function faceSpot(w: Wall, p: Point, side?: 1 | -1): { point: Point; normal: Point } {
+function faceSpot(
+  w: Wall,
+  p: Point,
+  side?: 1 | -1,
+): { point: Point; normal: Point; t: number; side: 1 | -1 } {
   const L = dist(w.a, w.b) || 1;
   const u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
   const left = { x: -u.y, y: u.x };
   side ??= (p.x - w.a.x) * left.x + (p.y - w.a.y) * left.y < 0 ? -1 : 1;
-  const n = { x: left.x * side, y: left.y * side };
   const margin = Math.min(0.1, L / 2);
   const t = Math.max(margin, Math.min(L - margin, (p.x - w.a.x) * u.x + (p.y - w.a.y) * u.y));
+  return faceAt(w, t, side);
+}
+
+/** The face point `t` metres along `w`, on `side`. */
+function faceAt(
+  w: Wall,
+  t: number,
+  side: 1 | -1,
+): { point: Point; normal: Point; t: number; side: 1 | -1 } {
+  const L = dist(w.a, w.b) || 1;
+  const u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+  const n = { x: -u.y * side, y: u.x * side };
   const h = w.thicknessM / 2;
-  return { point: { x: w.a.x + u.x * t + n.x * h, y: w.a.y + u.y * t + n.y * h }, normal: n };
+  return {
+    point: { x: w.a.x + u.x * t + n.x * h, y: w.a.y + u.y * t + n.y * h },
+    normal: n,
+    t,
+    side,
+  };
+}
+
+/**
+ * Move `t` (metres along `w`) out of the wall's door and window spans, by the least distance,
+ * so a device `halfWidthM` wide does not hang in an opening. Null when no clear spot is left.
+ */
+function clearOfOpenings(plan: PlanDoc, w: Wall, t: number, halfWidthM: number): number | null {
+  const L = dist(w.a, w.b);
+  const margin = Math.min(0.1, L / 2);
+  const spans = plan.openings
+    .filter((o) => o.wallId === w.id)
+    .map((o) => [o.t * L - o.widthM / 2 - halfWidthM, o.t * L + o.widthM / 2 + halfWidthM]);
+  const clear = (x: number) =>
+    x >= margin - 1e-9 && x <= L - margin + 1e-9 && spans.every(([a, b]) => x <= a! || x >= b!);
+  if (clear(t)) return t;
+  const candidates = spans
+    .flatMap(([a, b]) => [a!, b!])
+    .filter(clear)
+    .sort((x, y) => Math.abs(x - t) - Math.abs(y - t));
+  return candidates[0] ?? null;
 }
 
 /** The room just off a face point. */
@@ -171,17 +212,33 @@ function roomOffFace(plan: PlanDoc, f: { point: Point; normal: Point }): Room | 
   return roomAt(plan, probe);
 }
 
-/** The nearest wall within `tolM` of `p` whose `p` side is a room, with the spot on its face. */
-export function wallSpotNear(plan: PlanDoc, p: Point, tolM: number): WallSpot | undefined {
+/**
+ * The nearest wall within `tolM` of `p` whose `p` side is a room, with the spot on its face.
+ * The spot is kept out of door and window spans (`halfWidthM` is half the device's width).
+ */
+export function wallSpotNear(
+  plan: PlanDoc,
+  p: Point,
+  tolM: number,
+  halfWidthM = 0,
+): WallSpot | undefined {
   let best: (WallSpot & { d: number }) | undefined;
   for (const w of plan.walls) {
     const d = closestOnSegment(p, w.a, w.b).d - w.thicknessM / 2;
     if (d > tolM || (best && d >= best.d)) continue;
-    const f = faceSpot(w, p);
+    const near = faceSpot(w, p);
+    const t = clearOfOpenings(plan, w, near.t, halfWidthM);
+    if (t === null) continue;
+    const f = t === near.t ? near : faceAt(w, t, near.side);
     const room = roomOffFace(plan, f);
     if (room) best = { wall: w, point: roundPoint(f.point), room, d };
   }
   return best && { wall: best.wall, point: best.point, room: best.room };
+}
+
+/** Half the width of a wall device along its wall, metres. */
+function halfWidth(d: Pick<Device, 'kind' | 'mount' | 'variant'>): number {
+  return deviceSpec({ ...d, mount: 'wall' } as Device).size[0] / 2;
 }
 
 export interface PlaceOptions {
@@ -232,7 +289,12 @@ export function placeDevice(
       : {}),
   };
   if (mount === 'wall') {
-    const spot = wallSpotNear(plan, p, toleranceM + WALL_PICK_M);
+    const spot = wallSpotNear(
+      plan,
+      p,
+      toleranceM + WALL_PICK_M,
+      halfWidth({ kind, ...extra, mount: 'wall' }),
+    );
     if (!spot) return { error: WALL_HINT };
     const device: Device = {
       id,
@@ -267,7 +329,7 @@ export function moveDevice(plan: PlanDoc, id: string, p: Point, toleranceM = 0.3
   if (!d || d.kind === 'door') return plan;
   let next: Device;
   if (deviceMount(d) === 'wall') {
-    const spot = wallSpotNear(plan, p, toleranceM + WALL_PICK_M);
+    const spot = wallSpotNear(plan, p, toleranceM + WALL_PICK_M, halfWidth(d));
     if (!spot) return plan;
     next = { ...d, position: spot.point, roomId: spot.room.id, wallId: spot.wall.id };
   } else {
@@ -295,7 +357,7 @@ export function setDeviceMount(
   delete rest.wallId;
   let next: Device;
   if (mount === 'wall') {
-    const spot = wallSpotNear(plan, d.position, 2);
+    const spot = wallSpotNear(plan, d.position, 2, halfWidth(d));
     if (!spot) return { error: 'No wall near this device. Move it next to a wall first.' };
     next = { ...rest, position: spot.point, roomId: spot.room.id, wallId: spot.wall.id };
   } else {
@@ -343,7 +405,8 @@ export function deleteDevices(plan: PlanDoc, ids: ReadonlySet<string>): PlanDoc 
  * Keep devices valid after any edit:
  * - door devices: dropped when their opening is gone or is no longer a door, else kept at the
  *   opening centre;
- * - wall devices: kept on their wall's face (it may have moved); when the wall is gone they
+ * - wall devices: kept on their wall's face (it may have moved) and out of its door and window
+ *   spans (unless the wall has no clear spot left); when the wall is gone they
  *   fall back to their kind's first free mount, or are dropped if the kind only goes on walls.
  * Returns the same plan if nothing changed.
  */
@@ -369,7 +432,10 @@ export function syncDevices(plan: PlanDoc): PlanDoc {
       const side = ([1, -1] as const).find(
         (k) => roomOffFace(plan, faceSpot(w, d.position, k))?.id === d.roomId,
       );
-      const position = roundPoint(faceSpot(w, d.position, side).point);
+      const near = faceSpot(w, d.position, side);
+      // A door or window may now cover the spot: step past it, or stay if the wall is full.
+      const t = clearOfOpenings(plan, w, near.t, halfWidth(d)) ?? near.t;
+      const position = roundPoint((t === near.t ? near : faceAt(w, t, near.side)).point);
       if (position.x === d.position.x && position.y === d.position.y) return [d];
       changed = true;
       return [{ ...d, position }];
