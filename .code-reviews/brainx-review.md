@@ -1,11 +1,13 @@
 ---
-diff_hash: b1693cfd6569a83cfa6504774535ee23bd5b41657f2e4d3502696da8d2d6a65e
-reviewed_at: 2026-12-08T13:58:51Z
+diff_hash: c3710b482626110df224256d623667bd23302f0aca35c2933cabe72e892c56e1
+reviewed_at: 2026-12-08T14:03:14Z
 ---
 
 ## Summary
 
-Stack: React (apps/web). Wall devices are now kept out of door and window spans when placed, moved, or switched to a wall mount: `wallSpotNear` takes the device's half width and `clearOfOpenings` pushes the spot to the nearest clear edge, or skips the wall when none is left. The canvas drag preview now runs `syncDevices` for vertex and opening drags so linked devices follow live, as they do on drop. New test covers a switch and a TV clicked in a doorway and a switch dragged into it. Vitest (19 passed) and `tsc --noEmit` pass.
+Sensors saved before mounts existed (no `mount`) now keep their old 8 cm box at 1.54 m instead of being read as ceiling sensors. `MOUNT_STORED` and `storedMount()` in plan-schema make new sensors always save their mount, and the editor (`placeDevice`, `setDeviceMount`, `syncDevices`) uses them. The device panel shows the mount choice with nothing selected for a legacy sensor. Geometry also clamps a wall device's stored point onto its wall segment, using the same 0.1 m end margin as the editor. Tests and docs are updated.
+
+Stack: pnpm monorepo, React 19 (apps/web) with TypeScript packages. Applied the React criteria plus the general criteria. Package tests (geometry, plan-schema, web, ha-card) and `pnpm typecheck` pass.
 
 ## Findings
 
@@ -14,14 +16,20 @@ Stack: React (apps/web). Wall devices are now kept out of door and window spans 
 ### High (0)
 
 ### Medium (1)
-- **apps/web/src/editor/devices.ts:434** — `syncDevices` re-projects wall devices with `faceSpot` only, not `clearOfOpenings`, so the new "no device in an opening" rule is only enforced on place/move/mount. Adding a door, dragging a door/window along a wall, or moving a vertex can still leave an existing switch or TV inside the opening span. *(correctness / consistency)*
+- **apps/web/src/viewer/demo/Demo.tsx:44** — The demo sensor `d-sensor` has no `mount`, so after this change it is read as a pre-mount sensor and drawn as the legacy 8 cm box at 1.54 m, not the ceiling dome. The demo's stated purpose ("One fitting of each kind and mount") no longer holds. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: `model.ts:212` runs `syncDevices` after every edit and the drag preview now calls it too, but the wall-device branch (lines 429-437) never checks openings. Example: place a switch at t = 2 m on a wall, then drag a 0.9 m door to t = 2 m; the switch stays at t = 2 m, hanging in the doorway, and nothing moves it out until the user drags the switch itself. Either apply `clearOfOpenings` (with `halfWidth(d)`) in `syncDevices`, choosing a fallback when it returns null, or document that the rule is placement-time only and add a test pinning that behavior.
+  - ai_reasoning: `deviceMount()` now returns `undefined` for a sensor with no `mount` (`MOUNT_STORED`), and `deviceSpec`/`deviceParts` render that case with `cube()`. The demo file is not in the diff, but this change alters how it renders. Fix: add `mount: 'ceiling'` to `d-sensor`.
 
 ### Low (0)
 
 ## Reviewed files
 - apps/web/src/editor/devices.test.ts
 - apps/web/src/editor/devices.ts
-- apps/web/src/editor/useCanvasPointer.ts
+- apps/web/src/editor/panelDevices.tsx
+- docs/ha-package.md
+- packages/geometry/src/devices.ts
+- packages/geometry/test/house.test.ts
+- packages/plan-schema/src/model.ts
+- .code-reviews/brainx-review.md (staged deletion of the previous review; skipped)
+- apps/web/src/viewer/demo/Demo.tsx (not in diff; read as an affected caller)

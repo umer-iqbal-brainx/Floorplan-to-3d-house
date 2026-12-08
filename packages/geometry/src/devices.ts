@@ -64,6 +64,7 @@ export function deviceSpec(d: Device): Spec {
     case 'switch':
       return { size: [0.086, 0.086, 0.016], at: 1.2 };
     case 'sensor':
+      if (mount === undefined) return { size: [0.08, 0.08, 0.08], at: 1.54 }; // saved before mounts
       return mount === 'wall'
         ? { size: [0.07, 0.09, 0.056], at: 2.2 }
         : { size: [0.11, 0.042, 0.11], at: 'ceiling' };
@@ -280,7 +281,14 @@ export function deviceParts(d: Device, at: DevicePlacement): DeviceParts {
   if (wall) {
     u = unit({ x: wall.b.x - wall.a.x, y: wall.b.y - wall.a.y });
     const left = { x: -u.y, y: u.x };
-    const t = (p.x - wall.a.x) * u.x + (p.y - wall.a.y) * u.y;
+    // Kept on the segment, a little inside its ends (as the editor does), so a stored point past
+    // the wall's end cannot put the device outside the house.
+    const L = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
+    const margin = Math.min(0.1, L / 2);
+    const t = Math.max(
+      margin,
+      Math.min(L - margin, (p.x - wall.a.x) * u.x + (p.y - wall.a.y) * u.y),
+    );
     const onLine = { x: wall.a.x + u.x * t, y: wall.a.y + u.y * t };
     // The face that opens into the device's room; the stored point's side only as a fallback
     // (a wall dragged into the room can leave the stored point behind its centre line).
@@ -342,14 +350,19 @@ export function deviceParts(d: Device, at: DevicePlacement): DeviceParts {
     case 'switch':
       return switchPlate(env);
     case 'sensor':
-      return onWall ? wallSensor(env) : ceilingSensor(env);
+      if (mount !== undefined) return onWall ? wallSensor(env) : ceilingSensor(env);
+      return cube(env);
     case 'cover':
-    case 'door': {
-      const body = part('fixture');
-      box(body.soup, f, [-0.04, 0.04], [-0.04, 0.04], [y0, y1]);
-      return { body, details: [] };
-    }
+    case 'door':
+      return cube(env);
   }
+}
+
+/** The 8 cm placeholder box of covers, door sensors and sensors saved before mounts. */
+function cube({ f, y0, y1 }: Envelope): DeviceParts {
+  const body = part('fixture');
+  box(body.soup, f, [-0.04, 0.04], [-0.04, 0.04], [y0, y1]);
+  return { body, details: [] };
 }
 
 interface Envelope {

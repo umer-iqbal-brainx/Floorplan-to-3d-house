@@ -42,6 +42,7 @@ const DEMO_DEVICES: Device[] = [
   {
     id: 'd-sensor',
     kind: 'sensor',
+    mount: 'ceiling',
     position: { x: 4.5, y: 5.5 },
     roomId: 'r-living',
     entityId: null,

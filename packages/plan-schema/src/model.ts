@@ -108,9 +108,26 @@ export const DEVICE_MOUNTS: Record<DeviceKind, readonly DeviceMount[]> = {
   door: [],
 };
 
-/** The mount a device uses: its own, else its kind's default (`undefined` for door and cover). */
+/**
+ * Kinds whose devices always store `mount`. Sensors existed before mounts: a sensor saved then
+ * has no `mount` and keeps its old placement, an 8 cm box at 1.54 m over its position.
+ */
+export const MOUNT_STORED: ReadonlySet<DeviceKind> = new Set(['sensor']);
+
+/**
+ * The mount a device uses: its own, else its kind's default. `undefined` for door and cover,
+ * and for a sensor saved before mounts existed (`MOUNT_STORED`).
+ */
 export function deviceMount(d: { kind: DeviceKind; mount?: DeviceMount }): DeviceMount | undefined {
-  return d.mount ?? DEVICE_MOUNTS[d.kind][0];
+  return d.mount ?? (MOUNT_STORED.has(d.kind) ? undefined : DEVICE_MOUNTS[d.kind][0]);
+}
+
+/** The `mount` to save for a device: omitted for the kind's default, except in `MOUNT_STORED`. */
+export function storedMount(
+  kind: DeviceKind,
+  mount: DeviceMount | undefined,
+): DeviceMount | undefined {
+  return mount === DEVICE_MOUNTS[kind][0] && !MOUNT_STORED.has(kind) ? undefined : mount;
 }
 
 /**

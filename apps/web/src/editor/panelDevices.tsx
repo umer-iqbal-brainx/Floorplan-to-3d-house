@@ -47,7 +47,8 @@ const PLACE_HINT: Record<DeviceMount | 'door' | 'cover', string> = {
 /** Small segmented radio group. */
 function Choice<T extends string>(props: {
   label: string;
-  value: T;
+  /** Undefined = none picked (a sensor saved before mounts). */
+  value: T | undefined;
   options: readonly T[];
   names: Record<T, string>;
   onChange(v: T): void;
@@ -154,7 +155,7 @@ export function DeviceSection(props: { device: Device; plan: PlanDoc; dispatch: 
           />
         </div>
       )}
-      {mounts.length > 1 && mount && (
+      {mounts.length > 1 && (
         <div className="pe-entity">
           <span className="pe-field-label">Mounted on</span>
           <Choice

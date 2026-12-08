@@ -13,7 +13,7 @@ The **Device** tool (key `E`) places Home Assistant devices on the plan. They ar
 | Air conditioner | wall, ceiling | `AC_<Room>_NN` is the white body: a rounded 0.9 x 0.3 x 0.22 m wall split unit at 2.2 m, or a 0.6 m ceiling cassette (`_Grille`); dark vent and display (`_Louver`) | `color`: cool blue, heat orange, auto green, dry violet, fan_only pale blue |
 | TV | wall, floor | `TV_<Room>_NN` is the screen of a 1.2 x 0.7 m set (dark casing and bezel `_Frame`), centre 1.3 m on a wall or 0.9 m on a pedestal (`_Stand`) | `color`: blue while `on`, `playing`, `paused`, `idle` or `buffering` |
 | Switch or plug | wall | `Switch_<Room>_NN` is an 86 mm square plate at 1.2 m with two rockers (`_Rocker`) | `color`: yellow while `on` |
-| Sensor | ceiling, wall | `Sensor_<Room>_NN` is the dome or lens: a 9 cm dome on a ring (`_Base`) on the ceiling, or a round lens on a square base at 2.2 m on a wall | `color`: red while `on`, `binary_sensor` entities only (a temperature sensor is not bound) |
+| Sensor | ceiling, wall | `Sensor_<Room>_NN` is the dome or lens: a 9 cm dome on a ring (`_Base`) on the ceiling, or a round lens on a square base at 2.2 m on a wall. A sensor saved before mounts existed (no `mount`) keeps its old 8 cm box at 1.54 m until a mount is picked; new sensors always save their mount | `color`: red while `on`, `binary_sensor` entities only (a temperature sensor is not bound) |
 | Cover | none | `Cover_<Room>_NN`, 8 cm cube at 1.5 m | none yet (keys not verified) |
 | Door sensor | on its door | binds the door leaf `Door_<Room>_NN` (a double door has two) | `door` |
 

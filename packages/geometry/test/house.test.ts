@@ -158,6 +158,51 @@ describe('buildHouse on the two-floor fixture', () => {
     expect(ceiling.min.y - light.max.y).toBeLessThan(0.05);
   });
 
+  it('keeps sensors saved before mounts as a box at 1.54 m, and wall devices on their wall', () => {
+    const p = twoFloorFixture();
+    const plan = p.floors[0]!.plan;
+    const wall = plan.walls.find((w) => w.id === 'g-s1')!;
+    plan.devices.push(
+      { id: 'old', kind: 'sensor', position: { x: 3, y: 2 }, roomId: 'r-living', entityId: null },
+      {
+        id: 'new',
+        kind: 'sensor',
+        mount: 'ceiling',
+        position: { x: 3, y: 3 },
+        roomId: 'r-living',
+        entityId: null,
+      },
+      // Stored point 20 m past the wall's end (a plan not saved by the editor).
+      {
+        id: 'far',
+        kind: 'switch',
+        position: { x: 20, y: wall.a.y },
+        roomId: 'r-living',
+        entityId: null,
+        wallId: 'g-s1',
+      },
+    );
+    expect(ProjectSchema.safeParse(p).success).toBe(true);
+    const h = buildHouse(p);
+    const boxOf = (id: string) => {
+      const b = new THREE.Box3();
+      h.traverse((o) => {
+        if (o.userData.deviceId === id || o.userData.partOf === id) b.expandByObject(o);
+      });
+      return b;
+    };
+    const old = boxOf('old');
+    expect(old.max.x - old.min.x).toBeCloseTo(0.08, 3);
+    expect((old.min.y + old.max.y) / 2).toBeCloseTo(1.54, 3);
+    const ceiling = new THREE.Box3().setFromObject(byName(h, 'Ceiling_0'));
+    expect(ceiling.min.y - boxOf('new').max.y).toBeLessThan(0.05);
+    // The switch stays within the wall's span.
+    const far = boxOf('far');
+    const [x0, x1] = [Math.min(wall.a.x, wall.b.x), Math.max(wall.a.x, wall.b.x)];
+    expect(far.min.x).toBeGreaterThanOrEqual(x0);
+    expect(far.max.x).toBeLessThanOrEqual(x1);
+  });
+
   it('builds wall, ceiling and floor placeholders for every device kind', () => {
     const p = twoFloorFixture();
     const plan = p.floors[0]!.plan;

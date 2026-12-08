@@ -11,6 +11,7 @@ import {
   DEVICE_MOUNTS,
   deviceMount,
   HA_ENTITY_ID,
+  storedMount,
   type Device,
   type DeviceKind,
   type DeviceMount,
@@ -283,7 +284,7 @@ export function placeDevice(
   const mounts = DEVICE_MOUNTS[kind];
   const mount = opts.mount && mounts.includes(opts.mount) ? opts.mount : mounts[0];
   const extra = {
-    ...(opts.mount && mount !== mounts[0] ? { mount } : {}),
+    ...(storedMount(kind, mount) ? { mount } : {}),
     ...(kind === 'light' && opts.variant && opts.variant !== 'bulb'
       ? { variant: opts.variant }
       : {}),
@@ -351,7 +352,6 @@ export function setDeviceMount(
 ): PlanDoc | { error: string } {
   const d = plan.devices.find((x) => x.id === id);
   if (!d || !DEVICE_MOUNTS[d.kind].includes(mount) || deviceMount(d) === mount) return plan;
-  const base = DEVICE_MOUNTS[d.kind][0];
   const rest = { ...d };
   delete rest.mount;
   delete rest.wallId;
@@ -373,7 +373,8 @@ export function setDeviceMount(
     const room = roomAt(plan, position);
     next = { ...rest, position, roomId: room?.id ?? d.roomId };
   }
-  if (mount !== base) next.mount = mount;
+  const keep = storedMount(d.kind, mount);
+  if (keep) next.mount = keep;
   return { ...plan, devices: plan.devices.map((x) => (x.id === id ? next : x)) };
 }
 
@@ -425,7 +426,8 @@ export function syncDevices(plan: PlanDoc): PlanDoc {
         const rest = { ...d };
         delete rest.wallId;
         delete rest.mount;
-        return [free === DEVICE_MOUNTS[d.kind][0] ? rest : { ...rest, mount: free }];
+        const keep = storedMount(d.kind, free);
+        return [keep ? { ...rest, mount: keep } : rest];
       }
       // Keep the face that opens into the device's room: a wall dragged into the room can leave
       // the stored point behind its centre line.

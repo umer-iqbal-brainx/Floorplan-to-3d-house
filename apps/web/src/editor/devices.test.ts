@@ -1,6 +1,6 @@
 import { emptyPlanDoc, PlanDocSchema } from '@floorplan/plan-schema';
 import { describe, expect, it } from 'vitest';
-import { deviceAnchor, placeDevice, syncDevices } from './devices';
+import { deviceAnchor, placeDevice, setDeviceMount, syncDevices } from './devices';
 import { doc, initState, plan, reduce, type Action, type Ctx, type EditorState } from './model';
 import { idGen } from './testUtil';
 
@@ -359,6 +359,26 @@ describe('wall, ceiling and floor mounts', () => {
     const along = Math.abs(sw.position.x - wall.a.x);
     // Clear of the door span by the switch's half width.
     expect(Math.abs(along - door.t * L)).toBeGreaterThanOrEqual(door.widthM / 2 + 0.043 - 1e-6);
+    expect(valid(get())).toBe(true);
+  });
+
+  it('saves a sensor with its mount, so it is not read as one saved before mounts', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'sensor' },
+      click(2, 2),
+    );
+    expect(plan(get()).devices[0]).toMatchObject({ kind: 'sensor', mount: 'ceiling' });
+    // A sensor saved before mounts (no mount) can be given one.
+    const id = plan(get()).devices[0]!.id;
+    const legacy = {
+      ...plan(get()),
+      devices: plan(get()).devices.map((d) => ({ ...d, mount: undefined })),
+    };
+    expect(setDeviceMount(legacy, id, 'ceiling')).toMatchObject({
+      devices: [{ id, mount: 'ceiling' }],
+    });
     expect(valid(get())).toBe(true);
   });
 });
