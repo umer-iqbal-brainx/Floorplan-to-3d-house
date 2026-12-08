@@ -1,11 +1,11 @@
 ---
-diff_hash: 8a248898ae271389c36de7564502991c900c70c2b011d356a8c8964a8971ca6f
-reviewed_at: 2026-12-08T11:52:23Z
+diff_hash: dd7a199a2909cbed62c8b38381a6e92f17c9135ba48b41f143dcd8ae5ab50cf7
+reviewed_at: 2026-12-08T12:04:55Z
 ---
 
 ## Summary
 
-Stack: React (apps/web, react-three-fiber). Adds wheel "zoom through walls" to the 3D viewer: `wallPass.ts` decides, per zoom-in wheel step, whether to glide through a wall right under the cursor ("pass") or move camera and orbit target forward together when orbit zoom would stall ("fly"). `HouseViewer.tsx` adds a capture-phase wheel listener (`WallPassZoom`) that runs before OrbitControls, a 320 ms eased glide in `useFrame` (instant under reduced motion), and turns on `zoomToCursor`. Unit tests cover pass, far wall, fly and floor cases. `docs/plan.md` updated to describe the behaviour. The previous review file is replaced by this one.
+Stack: React (apps/web, react-three-fiber). Zooming through a wall now acts like walking through it. `wallPass.ts` adds `standInRoom`: if a room floor (`roomFloor`) lies under a spot 0.2 m past the wall, the camera stands there at eye height (1.6 m, kept under the ceiling) and orbits about the centre of that room's floor, with a fallback for narrow rooms. `ZoomMove` gets a `room` flag. `HouseViewer.tsx` blends the field of view to a wider lens (`ROOM_FOV` 72) during the glide when `room` is set, and back to 45 for other passes. `CameraRig` sets it back to 45 when the view is re-framed. The pass test now checks the standing position and target. `docs/plan.md` is updated to match. The old review file is replaced by this one. Re-review: `inRoom` added, a controls `change` listener restores the normal lens on leaving a room, and the room target is checked for line of sight and same-floor. Vitest (17/17) and `tsc --noEmit` pass.
 
 ## Findings
 
@@ -13,24 +13,24 @@ Stack: React (apps/web, react-three-fiber). Adds wheel "zoom through walls" to t
 
 ### High (0)
 
-### Medium (2)
-- **apps/web/src/viewer/wallPass.ts:73** — When no far face is found within `MAX_THICKNESS_M` (1.2 m), the fallback lands the camera 0.25 m + 0.4 m past the near face, which can be inside the wall. This happens when zooming down onto the top of a wall (roof and ceilings hidden, or Plan view): the wall is ~2.7 m tall, so the back ray never reaches its bottom. *(correctness)*
-  - status: open
+### Medium (1)
+- **apps/web/src/viewer/HouseViewer.tsx:256** — The wide 72° room lens only changes back to 45° on a re-frame or on another pass that doesn't end in a room. If the user leaves the room with ordinary orbit controls (wheel zoom-out, which moves the camera back out through the wall, or orbiting), they see the house from outside with the 72° lens until they press reset or change view or floor. *(correctness)*
+  - status: fixed
   - dev_reasoning: N/A
-  - ai_reasoning: Verified against `twoFloorFixture` (ground floor, no roof): `zoomStep` from (0, 3.4, -4) and (0.1, 3.4, -4) looking straight down returns `kind: 'pass'` with position (x, 1.7, -4), inside the west wall. The camera then sits inside the wall mesh, where one-sided faces are invisible, which looks broken. Suggested fix: return null (let orbit zoom handle it) when no exit face is found, instead of guessing a thickness, or only pass when the hit face normal is roughly horizontal (wall sides) or the role is roof/ceiling.
-- **apps/web/src/viewer/HouseViewer.tsx:199** — In Plan (top-down) mode, a pass near the edge of the screen (horizontal part of the ray > `LEVEL_ABOVE`) levels the view to near-horizontal, but rotation is disabled in Plan mode (`enableRotate={!topDown}`). The user is left with a tilted, non-top-down view they cannot rotate back from, short of the reset button. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `WallPassZoom` does not know about `topDown`, and `zoomStep` always levels the view for shallow-enough rays. With FOV 45, rays toward the screen corners exceed 0.35 horizontal, so this is reachable after zooming down close to a roof or wall top in Plan view. Suggested fix: pass `topDown` into `WallPassZoom` and either skip wall pass in Plan mode or keep the view straight down (target directly below the landing point).
+  - ai_reasoning: `WallPassZoom` now listens to the controls' `change` event; when no glide is running, the lens is not 45 and `inRoom(house, camera.position)` is false, it sets `lens.current = FOV` and `useFrame` eases the FOV back. Wheel zoom-out or orbiting out of the room now restores the normal lens. A new pass clears `lens.current` so the two blends don't fight. `inRoom` is covered by a new test.
 
-### Low (1)
-- **apps/web/src/viewer/HouseViewer.tsx:230** — A glide in progress is not cancelled when `CameraRig` re-frames (floor change, Plan toggle, reset). If the user clicks reset or switches floor within the 320 ms glide, the remaining glide frames override the new framing. *(correctness)*
+### Low (2)
+- **apps/web/src/viewer/wallPass.ts:85** — The target is the centre of the room floor mesh's bounding box. For an L-shaped or U-shaped room, that point can sit outside the room, behind an inner wall. The narrow-room check only looks at distance and direction, so the camera can end up orbiting a point behind a wall. *(correctness)*
+  - status: fixed
+  - dev_reasoning: N/A
+  - ai_reasoning: `standInRoom` now marks the target `blocked` if a line-of-sight ray from the eye to the room centre hits anything, or if a downward ray from the centre does not hit the same `roomFloor` mesh. Either case falls back to the 1.5 m look-ahead target, as suggested.
+- **apps/web/src/viewer/wallPass.test.ts:20** — No tests cover the new branches: a pass where `standInRoom` returns null (walking out of the house, so the old landing path runs and `room` is unset, which is what restores the lens), the narrow-room look-ahead target, or the eye height being capped under a low ceiling. *(test-coverage)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: `glide.current` is only cleared when it completes. Small window and self-correcting with another reset, hence Low. Suggested fix: clear `glide.current` when the `house` / fit key changes, or let `CameraRig` signal a re-frame.
+  - ai_reasoning: Partly addressed. New tests cover walking out of the house (`room` undefined, lands outside) and `inRoom`. Still untested: the look-ahead fallback (narrow room, or the new blocked/L-shaped guard) and the eye height cap under a low ceiling. A fixture with a narrow or L-shaped room would cover the fallback.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (previous review file, replaced; not reviewed)
+- .code-reviews/brainx-review.md (previous review, deleted and replaced)
 - apps/web/src/viewer/HouseViewer.tsx
 - apps/web/src/viewer/wallPass.ts
 - apps/web/src/viewer/wallPass.test.ts

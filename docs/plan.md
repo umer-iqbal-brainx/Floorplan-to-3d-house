@@ -118,7 +118,7 @@ House
 - Rooms from the wall graph (planar faces), user renames.
 - 3D: walls with mitred joins, openings cut (wall built as pieces around openings), slabs, ceilings, stairs as simple steps.
 - **Roof on any outline:** straight skeleton of the top floor outline gives hip roofs; gable = skeleton with chosen end faces turned vertical; flat for any shape. Overhang by offsetting the outline. Sloped ceiling under the roof on the top floor. Library candidate to evaluate in M1: a JS straight-skeleton package; fall back to our own implementation if none is solid.
-- Viewer: orbit, zoom (towards the cursor; a wall right under the cursor is passed into the room behind), top-down, one floor / all floors, roof toggle.
+- Viewer: orbit, zoom (towards the cursor; a wall right under the cursor is walked through: you stand in the room behind at eye height, back to that wall, with a wider lens showing the whole room), top-down, one floor / all floors, roof toggle.
 - Autosave to API.
 - **Done when:** a traced two-floor plan renders with openings, stairs and a roof.
 

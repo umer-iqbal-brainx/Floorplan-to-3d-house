@@ -2,9 +2,10 @@ import * as THREE from 'three';
 
 /**
  * Zooming into the house. Orbit zoom slows down as the camera nears its target and stops at the
- * first wall it meets. Here, a zoom-in step with a wall right under the cursor goes through it into
- * the space behind, and a step that orbit zoom would stall on moves the camera and its target
- * forward together.
+ * first wall it meets. Here, a zoom-in step with a wall right under the cursor goes through it, like
+ * a person walking through: the camera ends up standing in the room behind, back to that wall, at
+ * eye height, looking at the whole room. A step that orbit zoom would stall on moves the camera
+ * and its target forward together.
  */
 
 /** Roles the camera may pass through: the shell of the house, not floors, slabs or stairs. */
@@ -18,6 +19,11 @@ export const PASS_DISTANCE_M = 0.9;
 const MAX_THICKNESS_M = 1.2;
 /** Landing distance past the far face. */
 const LAND_M = 0.4;
+/** Standing spot: this far in from the wall just passed, eyes this high above the floor. */
+const STAND_OFF_M = 0.2;
+const EYE_M = 1.6;
+/** The orbit target (room centre) sits at this height, below the eye. */
+const LOOK_M = 1.0;
 /** Passing at a shallower slope than this (horizontal part of the ray) levels the view. */
 const LEVEL_ABOVE = 0.35;
 /** Orbit zoom stalls inside this distance to its target; closer, the camera flies instead. */
@@ -29,6 +35,8 @@ export interface ZoomMove {
   kind: 'pass' | 'fly';
   position: THREE.Vector3;
   target: THREE.Vector3;
+  /** Lens for a pass: wide when standing in a room, else the viewer's normal one. */
+  room?: boolean;
 }
 
 function shown(o: THREE.Object3D | null): boolean {
@@ -49,6 +57,48 @@ function sameShell(a: THREE.Object3D, b: THREE.Object3D): boolean {
   if (a === b) return true;
   const top = (o: THREE.Object3D) => ['roof', 'ceiling'].includes(roleOf(o) ?? '');
   return top(a) && top(b);
+}
+
+/**
+ * Camera for "walked through the wall": just inside the room, back to the wall, at eye height,
+ * orbiting about the room's centre so the whole room is in view. Null when there is no room
+ * floor under that spot (walking out of the house) or the ray is too steep (a ceiling or roof).
+ */
+function standInRoom(
+  root: THREE.Object3D,
+  exit: THREE.Vector3,
+  dir: THREE.Vector3,
+): { position: THREE.Vector3; target: THREE.Vector3 } | null {
+  const flat = new THREE.Vector3(dir.x, 0, dir.z);
+  if (flat.length() < LEVEL_ABOVE) return null;
+  flat.normalize();
+  const spot = exit.clone().addScaledVector(flat, STAND_OFF_M);
+  const below = hits(root, spot, new THREE.Vector3(0, -1, 0), Infinity).find((h) =>
+    ['roomFloor', 'slab'].includes(roleOf(h.object) ?? ''),
+  );
+  if (!below || roleOf(below.object) !== 'roomFloor') return null;
+  const floorY = below.point.y;
+  // Below the ceiling when it shows (it hides with the roof).
+  const above = hits(root, spot, new THREE.Vector3(0, 1, 0), Infinity)[0];
+  const eye = Math.min(floorY + EYE_M, above ? above.point.y - 0.3 : Infinity);
+  const position = new THREE.Vector3(spot.x, Math.max(eye, floorY + LOOK_M + 0.2), spot.z);
+  const room = new THREE.Box3().setFromObject(below.object).getCenter(new THREE.Vector3());
+  const target = new THREE.Vector3(room.x, floorY + LOOK_M, room.z);
+  // Look ahead across the room instead when its centre is right in front (a narrow room), off to
+  // the side, or not in plain sight on this room's floor (an L-shaped room's centre can sit behind
+  // an inner wall).
+  const toCentre = new THREE.Vector3(target.x - spot.x, 0, target.z - spot.z);
+  const sight = target.clone().sub(position);
+  const blocked =
+    hits(root, position, sight.clone().normalize(), sight.length())[0] !== undefined ||
+    hits(root, target, new THREE.Vector3(0, -1, 0), Infinity)[0]?.object !== below.object;
+  if (blocked || toCentre.length() < 1 || toCentre.normalize().dot(flat) < 0.2) {
+    // Part way to whatever is ahead, at most 1.5 m.
+    const ahead = hits(root, position, flat, Infinity)[0]?.distance ?? 3;
+    const d = THREE.MathUtils.clamp(ahead / 2, 0.3, 1.5);
+    target.set(spot.x + flat.x * d, floorY + LOOK_M, spot.z + flat.z * d);
+  }
+  return { position, target };
 }
 
 /** Visible, non-fitting hits along a ray, nearest first. */
@@ -84,6 +134,11 @@ export function zoomStep(
     const far = back.at(-1);
     if (!far || !sameShell(first.object, far.object)) return null;
     const exit = far.point;
+    // Through a wall, door or window: stand in the room like a person who walked through it.
+    if (!topDown) {
+      const stand = standInRoom(root, exit, dir);
+      if (stand) return { kind: 'pass', ...stand, room: true };
+    }
     const position = exit.clone().addScaledVector(dir, LAND_M);
     // Look into the room, not at its floor: level the view unless passing straight down (a
     // ceiling or roof) or in a top-down view, which keeps looking straight down. The orbit target
@@ -109,4 +164,10 @@ export function zoomStep(
     position: camera.clone().addScaledVector(dir, move),
     target: target.clone().addScaledVector(dir, move),
   };
+}
+
+/** Whether a camera at `p` stands in a room: a room floor is the first thing under it, near. */
+export function inRoom(root: THREE.Object3D, p: THREE.Vector3): boolean {
+  const below = hits(root, p, new THREE.Vector3(0, -1, 0), EYE_M + 1.5)[0];
+  return below !== undefined && roleOf(below.object) === 'roomFloor';
 }

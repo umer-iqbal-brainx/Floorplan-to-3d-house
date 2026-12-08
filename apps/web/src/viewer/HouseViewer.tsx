@@ -14,7 +14,7 @@ import {
   visibleBounds,
   type ViewMode,
 } from './viewMode';
-import { zoomStep, type ZoomMove } from './wallPass';
+import { inRoom, zoomStep, type ZoomMove } from './wallPass';
 import './viewer.css';
 
 export interface HouseViewerProps {
@@ -28,6 +28,8 @@ export interface HouseViewerProps {
 }
 
 const FOV = 45;
+/** Wider lens while standing in a room (after zooming through a wall), so the room fits. */
+const ROOM_FOV = 72;
 
 /**
  * 3D view of the whole house, built by @floorplan/geometry (the same scene the GLB export uses).
@@ -130,6 +132,10 @@ function CameraRig({
 
   useEffect(() => {
     const { position, target } = framing(visibleBounds(houseRef.current), FOV, topDown);
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = FOV;
+      camera.updateProjectionMatrix();
+    }
     camera.position.copy(position);
     camera.lookAt(target);
     controls.current?.target.copy(target);
@@ -155,7 +161,8 @@ const SETTLE_MS = 180;
 
 /**
  * Wheel zoom that goes through walls: handles a zoom-in step before OrbitControls when the
- * cursor is right at a wall (glide through it) or orbit zoom would stall (fly forward).
+ * cursor is right at a wall (glide through it and stand in the room behind with a wider lens) or
+ * orbit zoom would stall (fly forward). Re-framing restores the normal lens.
  */
 function WallPassZoom({
   house,
@@ -173,6 +180,7 @@ function WallPassZoom({
   const glide = useRef<{
     from: THREE.Vector3;
     fromTarget: THREE.Vector3;
+    fromFov: number;
     to: ZoomMove;
     start: number;
     ms: number;
@@ -181,6 +189,18 @@ function WallPassZoom({
   useEffect(() => {
     glide.current = null;
   }, [fitKey, topDown]);
+
+  // Leaving the room by ordinary orbit or zoom brings back the normal lens.
+  const lens = useRef<number | null>(null);
+  useEffect(() => {
+    if (!controls) return;
+    const onChange = () => {
+      if (glide.current || !(camera instanceof THREE.PerspectiveCamera)) return;
+      if (camera.fov !== FOV && !inRoom(house, camera.position)) lens.current = FOV;
+    };
+    controls.addEventListener('change', onChange);
+    return () => controls.removeEventListener('change', onChange);
+  }, [camera, controls, house]);
 
   useEffect(() => {
     const el = gl.domElement;
@@ -223,9 +243,11 @@ function WallPassZoom({
         return;
       }
       const ms = reduced.matches ? 0 : PASS_MS;
+      lens.current = null;
       glide.current = {
         from: camera.position.clone(),
         fromTarget: controls.target.clone(),
+        fromFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : FOV,
         to: move,
         start: now,
         ms,
@@ -238,11 +260,21 @@ function WallPassZoom({
 
   useFrame(() => {
     const g = glide.current;
+    if (!g && lens.current !== null && camera instanceof THREE.PerspectiveCamera) {
+      const fov = THREE.MathUtils.lerp(camera.fov, lens.current, 0.2);
+      camera.fov = Math.abs(fov - lens.current) < 0.1 ? lens.current : fov;
+      if (camera.fov === lens.current) lens.current = null;
+      camera.updateProjectionMatrix();
+    }
     if (!g || !controls) return;
     const k = g.ms > 0 ? Math.min(1, (performance.now() - g.start) / g.ms) : 1;
     const e = 1 - Math.pow(1 - k, 3);
     camera.position.lerpVectors(g.from, g.to.position, e);
     controls.target.lerpVectors(g.fromTarget, g.to.target, e);
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = THREE.MathUtils.lerp(g.fromFov, g.to.room ? ROOM_FOV : FOV, e);
+      camera.updateProjectionMatrix();
+    }
     controls.update();
     if (k >= 1) glide.current = null;
   });
