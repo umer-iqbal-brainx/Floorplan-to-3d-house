@@ -1,0 +1,119 @@
+# Home Assistant package (M3-A): devices, card YAML, zip
+
+2026-12-08 · Internal. Code: `apps/web/src/editor/devices.ts` (+ `panelDevices.tsx`), `packages/ha-card/`, `apps/api/src/ha-package/`, `apps/web/src/export/haPackage.ts`. Card contract: [spikes/floor3d-card.md](spikes/floor3d-card.md). One-click push (M3-B): `docs/ha-connect.md` on the m3-connect branch.
+
+## Devices in the editor
+
+The **Device** tool (key `E`) places Home Assistant devices on the plan. They are stored in the floor's `PlanDoc.devices` (`Device` in `packages/plan-schema`, unchanged).
+
+| Kind | Placed | In the 3D model | Card binding |
+|---|---|---|---|
+| Light | Click inside a room | `Light_<Room>_NN`, 0.2 x 0.06 x 0.2 m under the ceiling | `type3d: light` |
+| Door sensor | Click a door opening (door, double, sliding or garage door) | Binds the door leaf `Door_<Room>_NN` (a double door has two) | `type3d: door` |
+| Cover | Click inside a room | `Cover_<Room>_NN`, 8 cm cube | none yet (keys not verified) |
+| Sensor | Click inside a room | `Sensor_<Room>_NN`, 8 cm cube | none yet (keys not verified) |
+
+- A light, cover or sensor belongs to the smallest room under the click. Dragging it with Select moves it into the room it lands in; dropping it outside every room leaves it where it was.
+- A door sensor belongs to the room the door swings into (else the other side). It stays at the door's centre, follows the door when the door is dragged, and is removed when the door is deleted or turned into a window. One door sensor per door.
+- Markers show the kind by shape (light: circle with rays, door: rounded badge, cover: square, sensor: diamond). Filled = linked to an entity, hollow and dashed = not linked.
+- The properties panel shows type, room, the door it is attached to, and the **Home Assistant entity** field (`EntityPicker` from `apps/web/src/ha`). Without an HA connection it is a typed entity id (`domain.object_id`); with m3-connect's picker it lists matching entities. Clearing the field unlinks the device.
+- Door sensors should be `binary_sensor` entities with `device_class: door` (`on` = open).
+
+Node names come from `packages/geometry` and are unchanged by M3 (hierarchy in `docs/plan.md` section 4). They do not depend on the entity id, so linking or relinking an entity never renames a node.
+
+## floor3d-card config (`@floorplan/ha-card`)
+
+```ts
+buildCardConfig(project, { modelPath: '/local/floorplan3d/<id>/home.glb?v=<version>' }) // or
+buildCardConfig(project, cardModelRef(project.id, version))                            // { path, objfile }
+toYaml(config)                         // YAML 1.1 safe ('yes', 'no', '#...' are quoted)
+HA_GLB_OPTIONS                         // { roof: false, ceilings: false }
+haProjectFolder(projectId)             // lowercased id, must match [a-z0-9_-]{1,64}
+cardModelRef(projectId, version?)      // { path: '/local/floorplan3d/<id>/', objfile: 'home.glb?v=...' }
+haModelUrl(projectId, version?)        // the same as one URL
+```
+
+`buildCardConfig` builds the house with `HA_GLB_OPTIONS` to read node names and the bounding box. It is pure and synchronous (browser and Node). The GLB that goes with the config must be exported from the same project with `HA_GLB_OPTIONS`.
+
+Output (keys verified in the spike):
+
+```yaml
+type: 'custom:floor3d-card'
+name: 'Elm Street 12'
+path: /local/floorplan3d/<project_id>/
+objfile: 'home.glb?v=0123456789ab'
+backgroundColor: '#202428'
+globalLightPower: 0.3
+header: 'yes'
+editModeNotifications: 'yes'
+camera_position: {x, 'y', z}     # card frame, see below
+camera_target: {x, 'y', z}
+entities:
+  - entity: light.living_room
+    type3d: light
+    object_id: Light_LivingRoom_01
+    light: {lumens: 800, distance: 8, decay: 2, vertical_alignment: bottom, shadow: 'no'}
+  - entity: binary_sensor.front_door
+    type3d: door
+    object_id: Door_LivingRoom_01
+    door: {doortype: swing, side: left, direction: outer, degrees: 90}
+```
+
+- Only devices with an entity id are bound. Lights bind their placeholder; door sensors bind every leaf of their opening, with `side`, `direction` and `doortype` taken from the leaf (geometry computes them with the spike's door rules).
+- Camera: the card shifts the model by minus half its bounding box size, so the model centre lands at `(minX, 0, minZ)` in the card frame. The target is that point; the camera sits above and in front (+Z), scaled to the larger plan side.
+- Golden files: `packages/ha-card/test/golden/two-floor.yaml` and `rich.yaml` (double door, unlinked light, second floor).
+
+## Zip (`GET /api/v1/projects/:id/ha-package`)
+
+Built from the project in the database and its **latest stored export** (`exports/<projectId>/home.glb`, see [export.md](export.md)).
+
+```
+floorplan3d/<project_id>/home.glb    the stored export, as is
+floorplan3d/<project_id>/home.obj    OBJ + MTL built from the current plan with HA_GLB_OPTIONS
+floorplan3d/<project_id>/home.mtl
+floor3d-card.yaml                    model path /local/floorplan3d/<project_id>/home.glb?v=<version>
+README.txt                           install steps (see below)
+```
+
+- `<project_id>` is the project UUID (always lowercase, matches `[a-z0-9_-]+`). Other ids are refused with 400 before anything is read.
+- `<version>` is the first 12 hex characters of the GLB's sha256, the same rule as the companion integration (M3-B), so a re-download after a change gets past Home Assistant's 31-day `/local` cache.
+- Every `object_id` in the YAML must exist as a node in the stored GLB. If not (a device was added or a room renamed after the export), the API answers **409** "Export the model again". 404: unknown project or no export yet.
+- If the stored GLB has ceilings or a roof, the README says so (they hide the rooms from the card's camera).
+- The zip is deterministic: the same project and GLB give the same bytes.
+
+### Download HA package (web)
+
+Export section of the project sidebar, under the GLB and OBJ downloads. It shows how many devices are linked, then on click:
+
+1. saves pending plan edits (stops with a message if a floor cannot be saved),
+2. exports the GLB with `HA_GLB_OPTIONS` in the browser,
+3. stores it as the project's latest export (`PUT .../export.glb`),
+4. downloads `GET .../ha-package` as `<project-name>-ha-package.zip`.
+
+Steps 1 to 3 mean the zip always matches the plan as it is now, and never has ceilings or a roof. The saved export is then the Home Assistant version; **Download GLB** replaces it again with the options ticked there.
+
+### README.txt
+
+Install floor3d-card (HACS, or the v.1.5.3 release JS as a dashboard resource), copy `floorplan3d/` into `/config/www/` (restart Home Assistant once if `/config/www` did not exist), then paste `floor3d-card.yaml` into a manual card. It lists the bound entities, how to update, and that `/local/` is served without login.
+
+## Tests
+
+- `pnpm --filter @floorplan/ha-card test`: golden YAML, every `object_id` exists in the HA GLB, double door, unlinked and unverified kinds left out, camera, YAML quoting and a round trip through a YAML 1.1 parser.
+- `pnpm --filter @floorplan/web test`: device tool (`editor/devices.test.ts`: placing, linking, door sensors following and dying with their door, moving, undo, rescale, schema validity) and the download flow (`export/haPackage.test.ts`).
+- `pnpm --filter @floorplan/api test`: zip contents, determinism, pooled `Buffer` input, ceilings warning, stale export (`test/ha-package.test.ts`); endpoint 200 / 400 / 404 / 409 with real Postgres (`test/ha-package.e2e.test.ts`, needs Docker).
+
+## Manual check with the Docker Home Assistant
+
+The test instance (`infra/docker-compose.ha.yml`) has `light.light_livingroom`, `light.light_kitchen`, `binary_sensor.door_main` and `binary_sensor.door_kitchen`, toggled through `input_boolean.<same suffix>`. floor3d-card is already loaded there.
+
+1. In the app, open a project, trace a room with a door, and with the Device tool place a light in the room and a door sensor on the door. Link `light.light_livingroom` and `binary_sensor.door_main`.
+2. Export section > **Download HA package**.
+3. Unzip and copy the `floorplan3d` folder into `infra/ha-config/www/` of the checkout whose `infra/ha-config` is mounted as `/config` (check with `docker inspect fp3d-ha-homeassistant-1`).
+4. Home Assistant > a storage dashboard > Edit > Add card > Manual, paste `floor3d-card.yaml`, save.
+5. Toggle `input_boolean.light_livingroom` and `input_boolean.door_main`: the light in the model turns on and off, the door swings open and closed.
+
+## Known limits
+
+- Cover and sensor devices get a placeholder mesh but no card binding (the card's `cover` and `text` keys were not verified in the spike).
+- Several floors are stacked in one card; the top-down camera mostly shows the top floor.
+- `/local/` has no auth: anyone who can reach Home Assistant can fetch the model.

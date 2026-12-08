@@ -316,7 +316,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
         </section>
 
-        <ExportPanel project={project} />
+        <ExportPanel project={project} flushSaves={p.flushSaves} />
       </aside>
 
       <div className="main">

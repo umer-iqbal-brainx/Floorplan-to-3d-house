@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@floorplan/geometry": "workspace:*",
+    "@floorplan/ha-card": "workspace:*",
     "@floorplan/plan-schema": "workspace:*",
     "@fontsource-variable/archivo": "^5.3.0",
     "@react-three/drei": "^10.7.9",

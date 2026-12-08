@@ -227,8 +227,12 @@ export function useProject(projectId: string) {
     await saver.retry(saveProblem.floorId);
   }, [saveProblem, saver]);
 
+  /** Saves pending plan edits now. False if a floor could not be saved. */
+  const flushSaves = useCallback(() => saver.flush(), [saver]);
+
   return {
     project,
+    flushSaves,
     loadError,
     saveStatus,
     saveProblem,

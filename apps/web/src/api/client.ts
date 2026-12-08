@@ -80,6 +80,25 @@ export const api = {
     request<ExportInfo>('PUT', `/projects/${projectId}/export.glb`, glb, {
       contentType: 'model/gltf-binary',
     }),
+  /**
+   * Home Assistant zip built from the latest export (GET /projects/:id/ha-package).
+   * 404: no export yet; 409: the export no longer matches the plan.
+   */
+  haPackage: async (projectId: string): Promise<{ blob: Blob; fileName: string | null }> => {
+    const res = await fetch(`${BASE}/projects/${projectId}/ha-package`);
+    if (!res.ok) {
+      const text = await res.text();
+      let parsed: unknown = text;
+      try {
+        parsed = text ? JSON.parse(text) : undefined;
+      } catch {
+        // Not JSON (for example a proxy error page): keep the text.
+      }
+      throw new ApiError(res.status, parsed);
+    }
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
+    return { blob: await res.blob(), fileName: name?.[1] ?? null };
+  },
 };
 
 export type Api = typeof api;
