@@ -37,6 +37,11 @@ export interface PushResult {
   byteSize: number;
   /** App-relative HA path of the view with the card, like `/floorplan-3d/fp3d-<id>`. */
   viewUrl: string;
+  /**
+   * Linked entity ids Home Assistant does not have, left out of the card: floor3d-card stops
+   * drawing the whole model when one bound entity has no state (a door throws).
+   */
+  missingEntities: string[];
 }
 
 /** What the push needs from the outside world (tests pass fakes). */
@@ -78,6 +83,7 @@ export async function pushToHa(
   await checkIntegration(deps);
   // Validate the dashboard before uploading, so a dashboard we cannot write leaves no upload.
   await readDashboard(target, deps);
+  const known = await entityIds(deps);
 
   onStep('export');
   const glb = await deps.exportGlb(project);
@@ -86,10 +92,11 @@ export async function pushToHa(
   const uploaded = await upload(folder, glb, deps);
 
   onStep('card');
-  const card = (deps.buildCard ?? buildCardConfig)(
+  const built = (deps.buildCard ?? buildCardConfig)(
     project,
     cardModelRef(project.id, uploaded.version),
   );
+  const { card, missing } = withoutMissingEntities(built, known);
   // Read again right before saving, so edits made in HA meanwhile are kept.
   const current = await readDashboard(target, deps);
   let result;
@@ -116,6 +123,30 @@ export async function pushToHa(
     version: uploaded.version,
     byteSize: uploaded.size,
     viewUrl: result.viewPath ? `/${dash}/${result.viewPath}` : `/${dash}`,
+    missingEntities: missing,
+  };
+}
+
+/** Entity ids Home Assistant has now. */
+async function entityIds(deps: PushDeps): Promise<Set<string>> {
+  try {
+    const states = await deps.ws<Array<{ entity_id: string }>>({ type: 'get_states' });
+    return new Set(states.map((s) => s.entity_id));
+  } catch (err) {
+    throw toHaProblem(err);
+  }
+}
+
+/** The card without entities HA does not have, and those entity ids (each once, sorted). */
+export function withoutMissingEntities(
+  card: Floor3dCardConfig,
+  known: ReadonlySet<string>,
+): { card: Floor3dCardConfig; missing: string[] } {
+  const missing = [...new Set(card.entities.map((e) => e.entity))].filter((id) => !known.has(id));
+  if (missing.length === 0) return { card, missing };
+  return {
+    card: { ...card, entities: card.entities.filter((e) => known.has(e.entity)) },
+    missing: missing.sort(),
   };
 }
 

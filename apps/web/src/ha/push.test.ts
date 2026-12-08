@@ -21,6 +21,8 @@ function fakeHa(
     admin?: boolean;
     yaml?: boolean;
     config?: LovelaceConfig | null;
+    /** Entity ids HA has (default: the two the two-floor fixture links). */
+    entities?: string[];
   } = {},
 ) {
   const state = {
@@ -52,6 +54,10 @@ function fakeHa(
           if (state.config === null)
             throw { code: 'config_not_found', message: 'No config found.' };
           return structuredClone(state.config) as T;
+        case 'get_states':
+          return (opts.entities ?? ['light.living_room', 'binary_sensor.front_door']).map(
+            (entity_id) => ({ entity_id, state: 'off' }),
+          ) as T;
         case 'lovelace/config/save':
           state.config = msg.config as LovelaceConfig;
           state.saves++;
@@ -154,6 +160,16 @@ describe('pushToHa', () => {
     // Not the card's default (0, 0, 0): the orbit centre is on the model.
     expect(card.camera_target).toBeDefined();
     expect(Math.abs(card.camera_target.x) + Math.abs(card.camera_target.z)).toBeGreaterThan(0);
+  });
+
+  it('leaves entities HA does not have off the card and reports them', async () => {
+    const house = { ...twoFloorFixture(), id: project.id } as Project;
+    // The door sensor's entity is gone: floor3d-card would stop drawing the model on it.
+    const { deps, state } = fakeHa({ entities: ['light.living_room'] });
+    const result = await pushToHa(house, 'floorplan-3d', deps);
+    const card = state.config!.views![0]!.cards![0]! as { entities: { entity: string }[] };
+    expect(card.entities.map((e) => e.entity)).toEqual(['light.living_room']);
+    expect(result.missingEntities).toEqual(['binary_sensor.front_door']);
   });
 
   it('reports an oversize upload', async () => {

@@ -89,7 +89,7 @@ In a project, the sidebar's **Home Assistant** section:
    4. Add or replace the floor3d-card (`buildCardConfig` from `@floorplan/ha-card`) with `objfile: home.glb?v=<content hash>`, then `lovelace/config/save`.
 3. **Open the dashboard** goes to the view with the card.
 
-Re-push replaces the file and the card in place (also if you moved the card to another view, section or stack); extra copies are removed. The `?v=` hash changes with the model, so HA's 31-day `/local` cache never shows an old model. Device links come from the project every time.
+Re-push replaces the file and the card in place (also if you moved the card to another view, section or stack); extra copies are removed. The `?v=` hash changes with the model, so HA's 31-day `/local` cache never shows an old model. Device links come from the project every time. A link to an entity Home Assistant does not have (renamed or deleted) is left off the card and named in the push result: floor3d-card stops drawing the whole model when one bound entity has no state.
 
 If nothing in the dashboard matches, the card goes on a panel view `fp3d-<project id>`.
 

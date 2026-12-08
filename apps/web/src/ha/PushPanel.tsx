@@ -270,6 +270,21 @@ export function PushPanel({ project }: { project: Project }) {
           </a>
         </p>
       ) : null}
+      {run.state === 'done' && run.result.missingEntities.length > 0 ? (
+        <MissingEntitiesNote ids={run.result.missingEntities} />
+      ) : null}
     </section>
+  );
+}
+
+/** Linked entities HA does not have, left off the card by the push. */
+function MissingEntitiesNote({ ids }: { ids: string[] }) {
+  const one = ids.length === 1;
+  return (
+    <p className="ha-note" data-tone="warn" role="status">
+      Home Assistant has no {one ? 'entity' : 'entities'} {ids.join(', ')}, so{' '}
+      {one ? 'that device was' : 'those devices were'} left off the card. Link {one ? 'it' : 'them'}{' '}
+      to an existing entity and push again.
+    </p>
   );
 }
