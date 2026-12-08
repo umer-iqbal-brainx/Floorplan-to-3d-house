@@ -9,6 +9,7 @@ import {
   RoofSchema,
   ScaleSchema,
   type Floor,
+  type PlanDoc,
   type Project,
   type Roof,
 } from './model.js';
@@ -97,4 +98,60 @@ export interface ConflictBody<T> {
   statusCode: 409;
   message: string;
   current: T;
+}
+
+/** AI floor plan reading (M4): `/api/v1/detection` and `/api/v1/floors/:id/detect`. */
+export interface DetectionInfo {
+  /** `false` when the API has neither ANTHROPIC_API_KEY nor CLAUDE_BRIDGE_URL. */
+  enabled: boolean;
+  backend: 'api' | 'bridge' | null;
+  /** Whether the review pass (pass 2) runs after the first read. */
+  reviewPass: boolean;
+}
+
+export const DetectBodySchema = z.strictObject({
+  planType: z.enum(['architect', 'listing']).optional(),
+});
+export type DetectBody = z.infer<typeof DetectBodySchema>;
+
+/** One Claude call. Token counts and cost are `null` through claude-bridge. */
+export interface DetectionCall {
+  pass: 1 | 2;
+  model: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadInputTokens: number | null;
+  cacheCreationInputTokens: number | null;
+  costUsd: number | null;
+  latencyMs: number;
+}
+
+export interface DetectionDraft {
+  /** First draft in metres (Y-up), every wall with `source: 'ai'`. */
+  plan: PlanDoc;
+  /** Scale the plan was converted with. Accepting the draft sets the floor to it. */
+  mPerPx: number;
+  /** `floor`: the floor's own scale; `hints`: printed sizes on the plan; `default`: neither. */
+  scaleSource: 'floor' | 'hints' | 'default';
+  /** Item id to Claude's confidence, 0..1. */
+  confidence: Record<string, number>;
+  /** Claude's own warnings plus anything post-processing changed or left out. */
+  warnings: string[];
+  /** Values not on the plan that got a default (opening heights, hinge of windows...). */
+  defaulted: string[];
+}
+
+export interface DetectionJob {
+  floorId: string;
+  status: 'running' | 'done' | 'failed' | 'cancelled';
+  /** What is running now; `null` once finished. */
+  stage: 'reading' | 'reviewing' | 'processing' | null;
+  startedAt: string;
+  finishedAt: string | null;
+  /** Safe to show the user. */
+  error: string | null;
+  draft: DetectionDraft | null;
+  calls: DetectionCall[];
+  /** Sum over calls; `null` if any call had no usage (claude-bridge). */
+  totalCostUsd: number | null;
 }

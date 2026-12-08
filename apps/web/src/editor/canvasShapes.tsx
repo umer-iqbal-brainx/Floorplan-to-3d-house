@@ -220,14 +220,16 @@ export function WallShape(props: {
   zoom: number;
   selected: boolean;
   C: CanvasColors;
+  /** Draw in the AI colour (draft under review). */
+  ai?: boolean;
 }) {
-  const { wall, S, zoom, selected, C } = props;
+  const { wall, S, zoom, selected, C, ai } = props;
   return (
     <Line
       name="wall"
       id={wall.id}
       points={flatS(S, [wall.a, wall.b])}
-      stroke={selected ? C.selection : wall.exterior ? C.wallExterior : C.wall}
+      stroke={selected ? C.selection : ai ? C.ai : wall.exterior ? C.wallExterior : C.wall}
       strokeWidth={Math.max(2, wall.thicknessM * zoom)}
       hitStrokeWidth={Math.max(12, wall.thicknessM * zoom)}
       lineCap="square"

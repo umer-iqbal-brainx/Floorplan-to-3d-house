@@ -1,6 +1,7 @@
 import type { PlanDoc, Project, Roof, Scale, Vec2 } from '@floorplan/plan-schema';
 import { type CSSProperties, type DragEvent, useCallback, useMemo, useRef, useState } from 'react';
-import { PlanEditor } from '../editor';
+import { AiReadPanel } from '../ai/AiReadPanel';
+import { PlanEditor, type PlanCommand } from '../editor';
 import { ExportPanel } from '../export/ExportPanel';
 import { PushPanel } from '../ha';
 import { prepareUpload } from '../upload/prepareUpload';
@@ -103,6 +104,9 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const [viewAll, setViewAll] = useState(true);
   const [showRoof, setShowRoof] = useState(true);
   const [dragOver, setDragOver] = useState(false);
+  // AI draft (M4): plan replacements handed to the editor, and whether a draft is under review.
+  const [planCommand, setPlanCommand] = useState<PlanCommand | null>(null);
+  const [aiReview, setAiReview] = useState(false);
   const [upload, setUpload] = useState<{ busy: boolean; message: string | null; error?: boolean }>({
     busy: false,
     message: null,
@@ -137,6 +141,14 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
       if (activeFloorId) changePlan(activeFloorId, plan, scale, offset);
     },
     [activeFloorId, changePlan],
+  );
+
+  const loadPlan = useCallback(
+    (plan: PlanDoc, mPerPx: number) => {
+      if (!activeFloorId) return;
+      setPlanCommand((c) => ({ seq: (c?.seq ?? 0) + 1, floorId: activeFloorId, plan, mPerPx }));
+    },
+    [activeFloorId],
   );
 
   if (p.loadError && !project) {
@@ -331,6 +343,12 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               {upload.message}
             </p>
           ) : null}
+          <AiReadPanel
+            key={active.id}
+            floor={active}
+            onLoadPlan={loadPlan}
+            onReviewChange={setAiReview}
+          />
           <button
             type="button"
             className="btn btn-danger"
@@ -469,6 +487,8 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                 linkedElsewhere={linkedElsewhere}
                 onChange={onEditorChange}
                 hidden={folded === 'plan'}
+                command={planCommand}
+                highlightAi={aiReview}
               />
             </div>
           </section>

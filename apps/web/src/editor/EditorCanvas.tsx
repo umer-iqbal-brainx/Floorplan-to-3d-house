@@ -32,6 +32,8 @@ export interface EditorCanvasProps {
   width: number;
   height: number;
   image: HTMLImageElement | null;
+  /** Draw `source: 'ai'` walls in the AI colour (AI draft under review). */
+  highlightAi?: boolean;
   underlay?: Floor;
   /** Space bar held: any drag pans. */
   panKey: boolean;
@@ -109,7 +111,15 @@ export function EditorCanvas(props: EditorCanvasProps) {
           <StairShape key={s.id} stair={s} S={S} selected={isSel('stair', s.id)} C={C} />
         ))}
         {shown.walls.map((w) => (
-          <WallShape key={w.id} wall={w} S={S} zoom={zoom} selected={isSel('wall', w.id)} C={C} />
+          <WallShape
+            key={w.id}
+            wall={w}
+            S={S}
+            zoom={zoom}
+            selected={isSel('wall', w.id)}
+            C={C}
+            ai={props.highlightAi === true && w.source === 'ai'}
+          />
         ))}
         {shown.openings.map((o) => {
           const w = walls.get(o.wallId);

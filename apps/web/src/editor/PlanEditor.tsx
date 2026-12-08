@@ -36,6 +36,20 @@ export interface PlanEditorProps {
   onChange(plan: PlanDoc, scale?: Scale, offset?: Vec2): void;
   /** The editor is folded away: it stays mounted (undo history, view) but takes no shortcuts. */
   hidden?: boolean;
+  /**
+   * Replace the plan and scale from outside (AI draft), as one undo step. Applied once per `seq`;
+   * ignored if it is for another floor.
+   */
+  command?: PlanCommand | null;
+  /** Draw AI-detected walls in the AI colour (while an AI draft is under review). */
+  highlightAi?: boolean;
+}
+
+export interface PlanCommand {
+  seq: number;
+  floorId: string;
+  plan: PlanDoc;
+  mPerPx: number;
 }
 
 /** Narrowest the drawing area gets when the properties panel widens. */
@@ -56,6 +70,8 @@ function PlanEditorInner({
   linkedElsewhere = NONE,
   onChange,
   hidden = false,
+  command,
+  highlightAi = false,
 }: PlanEditorProps) {
   const floorRefs = useMemo<readonly FloorRef[]>(() => {
     if (floors && floors.length > 0) return floors;
@@ -91,6 +107,14 @@ function PlanEditorInner({
     lastSent.current = present;
     onChangeRef.current(present.plan, { mPerPx: present.mPerPx }, present.offset);
   }, [present]);
+
+  // Outside replacement (AI draft): one undo step, once per command.
+  const lastCommand = useRef(command?.seq);
+  useEffect(() => {
+    if (!command || command.seq === lastCommand.current || command.floorId !== floor.id) return;
+    lastCommand.current = command.seq;
+    dispatch({ type: 'loadPlan', plan: command.plan, mPerPx: command.mPerPx });
+  }, [command, floor.id, dispatch]);
 
   // Canvas size.
   const box = useRef<HTMLDivElement>(null);
@@ -209,6 +233,7 @@ function PlanEditorInner({
               image={img.image}
               underlay={underlay}
               panKey={panKey}
+              highlightAi={highlightAi}
             />
           )}
           {img.status === 'error' && (
