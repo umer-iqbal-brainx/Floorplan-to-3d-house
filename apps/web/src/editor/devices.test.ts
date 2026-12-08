@@ -274,4 +274,48 @@ describe('wall, ceiling and floor mounts', () => {
     expect(gone.devices[0]).toMatchObject({ kind: 'tv', mount: 'floor' });
     expect(gone.devices[0]!.wallId).toBeUndefined();
   });
+
+  it('keeps wall devices when their wall is split, merged or has a wall drawn onto it', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'switch' },
+      click(1, 0.2),
+      { type: 'setDeviceKind', kind: 'tv' },
+      click(3, 0.2),
+    );
+    const south = () =>
+      plan(get()).walls.filter((w) => w.a.y === 0 && w.b.y === 0 && Math.max(w.a.x, w.b.x) <= 4);
+    const onWall = () =>
+      plan(get()).devices.map((d) => {
+        const w = plan(get()).walls.find((x) => x.id === d.wallId);
+        return w ? [d.kind, Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)] : [d.kind, null];
+      });
+    // Split at x = 2: each device moves to the piece that holds it.
+    run({ type: 'splitWall', id: south()[0]!.id, t: 0.5 });
+    expect(south()).toHaveLength(2);
+    expect(onWall()).toEqual([
+      ['switch', 0, 2],
+      ['tv', 2, 4],
+    ]);
+    expect(plan(get()).devices.map((d) => d.position)).toEqual([
+      { x: 1, y: half },
+      { x: 3, y: half },
+    ]);
+    // Merge back: both on the one wall, nothing dropped or remounted.
+    run({ type: 'mergeWall', id: south()[0]!.id });
+    expect(south()).toHaveLength(1);
+    expect(onWall()).toEqual([
+      ['switch', 0, 4],
+      ['tv', 0, 4],
+    ]);
+    expect(plan(get()).devices.every((d) => d.mount === undefined)).toBe(true);
+    // A wall drawn onto it splits it again: the devices stay on wall pieces.
+    run({ type: 'setTool', tool: 'wall' }, click(2, 0), click(2, 2), { type: 'finish' });
+    expect(onWall()).toEqual([
+      ['switch', 0, 2],
+      ['tv', 2, 4],
+    ]);
+    expect(valid(get())).toBe(true);
+  });
 });
