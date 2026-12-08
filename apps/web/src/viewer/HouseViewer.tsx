@@ -1,7 +1,7 @@
 import { buildHouse, disposeObject } from '@floorplan/geometry';
 import type { Project } from '@floorplan/plan-schema';
 import { Grid, OrbitControls } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { readSceneColors } from './sceneColors';
@@ -14,6 +14,7 @@ import {
   visibleBounds,
   type ViewMode,
 } from './viewMode';
+import { zoomStep, type ZoomMove } from './wallPass';
 import './viewer.css';
 
 export interface HouseViewerProps {
@@ -30,7 +31,8 @@ const FOV = 45;
 
 /**
  * 3D view of the whole house, built by @floorplan/geometry (the same scene the GLB export uses).
- * Orbit with the left mouse button, pan with the right, zoom with the wheel. The parent chooses
+ * Orbit with the left mouse button, pan with the right, zoom with the wheel (towards the cursor,
+ * and through a wall into the room behind it, see wallPass.ts). The parent chooses
  * the floor(s) and the roof, and can let the viewer draw those controls by passing the change
  * handlers. The 3D / Plan camera switch lives here. Fills its parent. Light theme only.
  */
@@ -61,6 +63,7 @@ export function HouseViewer({
   const [resetCount, setResetCount] = useState(0);
   const warnings = useMemo(() => roofWarnings(house), [house]);
   const colors = useMemo(() => readSceneColors(), []);
+  const fitKey = `${project.id}|${hasWalls}|${floorKey}|${resetCount}`;
   // Ground grid sits just under the lowest slab.
   const groundY = useMemo(() => {
     const box = new THREE.Box3().setFromObject(house);
@@ -85,11 +88,8 @@ export function HouseViewer({
           fadeStrength={1.5}
         />
         <primitive object={house} />
-        <CameraRig
-          house={house}
-          fitKey={`${project.id}|${hasWalls}|${floorKey}|${resetCount}`}
-          topDown={topDown}
-        />
+        <WallPassZoom house={house} fitKey={fitKey} topDown={topDown} />
+        <CameraRig house={house} fitKey={fitKey} topDown={topDown} />
       </Canvas>
       <div className="hv-toolbar">
         <FloorControls
@@ -142,7 +142,109 @@ function CameraRig({
       makeDefault
       enableRotate={!topDown}
       enableDamping={false}
+      zoomToCursor
       maxPolarAngle={Math.PI / 2 - 0.02}
     />
   );
+}
+
+/** Glide time through a wall. */
+const PASS_MS = 320;
+/** After a pass, wheel input is swallowed until it pauses this long (trackpad momentum). */
+const SETTLE_MS = 180;
+
+/**
+ * Wheel zoom that goes through walls: handles a zoom-in step before OrbitControls when the
+ * cursor is right at a wall (glide through it) or orbit zoom would stall (fly forward).
+ */
+function WallPassZoom({
+  house,
+  fitKey,
+  topDown,
+}: {
+  house: THREE.Group;
+  /** Re-framing (CameraRig) cancels a glide in progress. */
+  fitKey: string;
+  topDown: boolean;
+}) {
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  const controls = useThree((s) => s.controls) as ComponentRef<typeof OrbitControls> | null;
+  const glide = useRef<{
+    from: THREE.Vector3;
+    fromTarget: THREE.Vector3;
+    to: ZoomMove;
+    start: number;
+    ms: number;
+  } | null>(null);
+
+  useEffect(() => {
+    glide.current = null;
+  }, [fitKey, topDown]);
+
+  useEffect(() => {
+    const el = gl.domElement;
+    let quietUntil = 0;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onWheel = (e: WheelEvent) => {
+      if (!controls || !controls.enabled) return;
+      const now = performance.now();
+      const swallow = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      if (glide.current || now < quietUntil) {
+        quietUntil = Math.max(quietUntil, now + SETTLE_MS);
+        return swallow();
+      }
+      if (e.deltaY >= 0) return;
+      const rect = el.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const step = THREE.MathUtils.clamp(Math.abs(e.deltaY) * 0.004, 0.05, 0.5);
+      const move = zoomStep(
+        house,
+        camera.position,
+        ray.ray.direction,
+        controls.target,
+        step,
+        topDown,
+      );
+      if (!move) return;
+      swallow();
+      if (move.kind === 'fly') {
+        camera.position.copy(move.position);
+        controls.target.copy(move.target);
+        controls.update();
+        return;
+      }
+      const ms = reduced.matches ? 0 : PASS_MS;
+      glide.current = {
+        from: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+        to: move,
+        start: now,
+        ms,
+      };
+      quietUntil = now + ms + SETTLE_MS;
+    };
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    return () => el.removeEventListener('wheel', onWheel, { capture: true });
+  }, [camera, controls, gl, house, topDown]);
+
+  useFrame(() => {
+    const g = glide.current;
+    if (!g || !controls) return;
+    const k = g.ms > 0 ? Math.min(1, (performance.now() - g.start) / g.ms) : 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(g.from, g.to.position, e);
+    controls.target.lerpVectors(g.fromTarget, g.to.target, e);
+    controls.update();
+    if (k >= 1) glide.current = null;
+  });
+  return null;
 }
