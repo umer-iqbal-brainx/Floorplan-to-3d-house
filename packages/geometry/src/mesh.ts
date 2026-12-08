@@ -98,6 +98,7 @@ export type NodeRole =
   | 'stairs'
   | 'roof'
   | 'device'
+  | 'deviceDetail'
   | 'openings';
 
 export function makeGroup(name: string, role: NodeRole, extra: Record<string, unknown> = {}) {

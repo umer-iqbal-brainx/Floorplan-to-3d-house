@@ -207,55 +207,75 @@ describe('buildHouse on the two-floor fixture', () => {
     );
     expect(ProjectSchema.safeParse(p).success).toBe(true);
     const h = buildHouse(p);
+    /** The bound body (name, box) and the box of the whole fitting with its details. */
     const box = (id: string) => {
       let found: THREE.Object3D | undefined;
+      const all = new THREE.Box3();
       h.traverse((o) => {
         if (o.userData.deviceId === id) found = o;
+        if (o.userData.deviceId === id || o.userData.partOf === id) all.expandByObject(o);
       });
       if (!found) throw new Error(`no mesh for ${id}`);
-      return { name: found.name, b: new THREE.Box3().setFromObject(found) };
+      return { name: found.name, b: new THREE.Box3().setFromObject(found), all };
     };
     const ceiling = new THREE.Box3().setFromObject(byName(h, 'Ceiling_0'));
 
-    // TV on the west wall: against the inner face, screen 1.2 m along the wall, centred at 1.3 m.
+    // TV on the west wall: casing against the inner face, 1.2 m along the wall, centred at 1.3 m;
+    // the bound screen is the front face.
     const tv = box('tv');
     expect(tv.name).toBe('TV_LivingRoom_01');
-    expect(tv.b.min.x).toBeCloseTo(t / 2 + 0.002, 3);
-    expect(tv.b.max.x - tv.b.min.x).toBeCloseTo(0.05, 3);
-    expect(tv.b.max.z - tv.b.min.z).toBeCloseTo(1.2, 3);
-    expect((tv.b.min.y + tv.b.max.y) / 2).toBeCloseTo(1.3, 3);
+    expect(tv.all.min.x).toBeCloseTo(t / 2 + 0.002, 3);
+    expect(tv.all.max.x - tv.all.min.x).toBeCloseTo(0.042, 3);
+    expect(tv.all.max.z - tv.all.min.z).toBeCloseTo(1.2, 3);
+    expect((tv.all.min.y + tv.all.max.y) / 2).toBeCloseTo(1.3, 3);
+    expect(tv.b.max.x).toBeCloseTo(tv.all.max.x, 3);
+    expect(byName(h, 'TV_LivingRoom_01_Frame').userData).toMatchObject({
+      role: 'deviceDetail',
+      partOf: 'tv',
+    });
 
-    // Tube light along the room's long side (plan y = world -z), just under the ceiling.
+    // Tube light along the room's long side (plan y = world -z), its batten just under the ceiling.
     const tube = box('tube');
-    expect(tube.b.max.z - tube.b.min.z).toBeCloseTo(1.2, 3);
-    expect(ceiling.min.y - tube.b.max.y).toBeCloseTo(0.01, 3);
+    expect(tube.all.max.z - tube.all.min.z).toBeCloseTo(1.2, 3);
+    expect(ceiling.min.y - tube.all.max.y).toBeCloseTo(0.01, 3);
+    expect(tube.b.max.y).toBeLessThan(tube.all.max.y);
 
-    // Fan: two crossed blades below the down rod.
+    // Fan: four blades round the hub (the bound body) below the down rod, centred on the hub so
+    // the card spins it in place.
     const fan = box('fan');
     expect(fan.name).toBe('Fan_LivingRoom_01');
     expect(fan.b.max.x - fan.b.min.x).toBeCloseTo(1.2, 3);
     expect(fan.b.max.z - fan.b.min.z).toBeCloseTo(1.2, 3);
     expect(ceiling.min.y - fan.b.max.y).toBeCloseTo(0.26, 3);
+    expect(ceiling.min.y - fan.all.max.y).toBeCloseTo(0.01, 3);
+    const rod = new THREE.Box3().setFromObject(byName(h, 'Fan_LivingRoom_01_Rod'));
+    const hub = fan.b.getCenter(new THREE.Vector3());
+    expect(rod.getCenter(new THREE.Vector3()).x).toBeCloseTo(hub.x, 3);
+    expect(rod.getCenter(new THREE.Vector3()).z).toBeCloseTo(hub.z, 3);
 
     expect(box('ac').name).toBe('AC_LivingRoom_01');
     expect(box('ac').b.max.x - box('ac').b.min.x).toBeCloseTo(0.6, 3);
 
     // Switch on the south wall, on the room side (plan y > 0 = world z < 0).
     const sw = box('sw');
-    expect(sw.b.max.z).toBeCloseTo(-(t / 2 + 0.002), 3);
+    expect(sw.all.max.z).toBeCloseTo(-(t / 2 + 0.002), 3);
     expect((sw.b.min.y + sw.b.max.y) / 2).toBeCloseTo(1.2, 3);
 
-    expect((box('tvf').b.min.y + box('tvf').b.max.y) / 2).toBeCloseTo(0.9, 3);
+    // Floor TV: the set centred at 0.9 m (the screen sits 5 mm above centre, its chin is the
+    // deeper bezel), on a stand that reaches the floor.
+    const tvf = box('tvf');
+    expect((tvf.b.min.y + tvf.b.max.y) / 2).toBeCloseTo(0.905, 3);
+    expect(tvf.all.min.y).toBeCloseTo(0, 3);
 
     // A stored point left outside the wall (e.g. the wall was dragged into the room) still
     // builds on the room's face.
     plan.devices.find((d) => d.id === 'tv')!.position = { x: -0.4, y: 4 };
     const again = buildHouse(p);
-    let moved: THREE.Object3D | undefined;
+    const moved = new THREE.Box3();
     again.traverse((o) => {
-      if (o.userData.deviceId === 'tv') moved = o;
+      if (o.userData.deviceId === 'tv' || o.userData.partOf === 'tv') moved.expandByObject(o);
     });
-    expect(new THREE.Box3().setFromObject(moved!).min.x).toBeCloseTo(t / 2 + 0.002, 3);
+    expect(moved.min.x).toBeCloseTo(t / 2 + 0.002, 3);
   });
 
   it('passes the roof the outer wall face and keeps its warnings', () => {

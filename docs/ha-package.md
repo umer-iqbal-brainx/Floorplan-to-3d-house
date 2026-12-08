@@ -8,12 +8,12 @@ The **Device** tool (key `E`) places Home Assistant devices on the plan. They ar
 
 | Kind | Mounts (default first) | In the 3D model | Card binding |
 |---|---|---|---|
-| Light (bulb or tube light) | ceiling, wall | `Light_<Room>_NN`. Bulb 0.2 x 0.06 x 0.2 m; tube 1.2 m long, along the room's long side on a ceiling, along the wall on a wall (centre 2.0 to 2.1 m) | `light`: a point light, `vertical_alignment` bottom (ceiling) or middle (wall) |
-| Ceiling fan | ceiling | `Fan_<Room>_NN`, two crossed 1.2 m blades 0.25 m under the ceiling | `rotate` about y, 1 turn/s (scaled by the fan's `percentage`) |
-| Air conditioner | wall, ceiling | `AC_<Room>_NN`: wall split unit 0.9 x 0.3 x 0.22 m at 2.2 m, or 0.6 m ceiling cassette | `color`: cool blue, heat orange, auto green, dry violet, fan_only pale blue |
-| TV | wall, floor | `TV_<Room>_NN`, 1.2 x 0.7 m screen, centre 1.3 m on a wall or 0.9 m standing | `color`: blue while `on`, `playing`, `paused`, `idle` or `buffering` |
-| Switch or plug | wall | `Switch_<Room>_NN`, 8 x 12 cm plate at 1.2 m | `color`: yellow while `on` |
-| Sensor | ceiling, wall | `Sensor_<Room>_NN`, 10 cm puck on the ceiling or 8 cm box at 2.2 m | `color`: red while `on`, `binary_sensor` entities only (a temperature sensor is not bound) |
+| Light (bulb or tube light) | ceiling, wall | `Light_<Room>_NN` is the diffuser: a 0.2 m domed flush light (white `_Base` ring) on a ceiling, an 11 cm globe on a sconce plate (`_Plate`) at 2.0 m on a wall; a tube is a 1.2 m tube under or in front of its batten (`_Batten`), along the room's long side or the wall | `light`: a point light, `vertical_alignment` bottom (ceiling) or middle (wall) |
+| Ceiling fan | ceiling | `Fan_<Room>_NN` is the hub and four 1.2 m wooden blades, 0.25 m under the ceiling on a canopy and down rod (`_Rod`) | `rotate` about y, 1 turn/s (scaled by the fan's `percentage`) |
+| Air conditioner | wall, ceiling | `AC_<Room>_NN` is the white body: a rounded 0.9 x 0.3 x 0.22 m wall split unit at 2.2 m, or a 0.6 m ceiling cassette (`_Grille`); dark vent and display (`_Louver`) | `color`: cool blue, heat orange, auto green, dry violet, fan_only pale blue |
+| TV | wall, floor | `TV_<Room>_NN` is the screen of a 1.2 x 0.7 m set (dark casing and bezel `_Frame`), centre 1.3 m on a wall or 0.9 m on a pedestal (`_Stand`) | `color`: blue while `on`, `playing`, `paused`, `idle` or `buffering` |
+| Switch or plug | wall | `Switch_<Room>_NN` is an 86 mm square plate at 1.2 m with two rockers (`_Rocker`) | `color`: yellow while `on` |
+| Sensor | ceiling, wall | `Sensor_<Room>_NN` is the dome or lens: a 9 cm dome on a ring (`_Base`) on the ceiling, or a round lens on a square base at 2.2 m on a wall | `color`: red while `on`, `binary_sensor` entities only (a temperature sensor is not bound) |
 | Cover | none | `Cover_<Room>_NN`, 8 cm cube at 1.5 m | none yet (keys not verified) |
 | Door sensor | on its door | binds the door leaf `Door_<Room>_NN` (a double door has two) | `door` |
 
@@ -25,6 +25,8 @@ The **Device** tool (key `E`) places Home Assistant devices on the plan. They ar
 - The properties panel has the **Home Assistant entity** field (`EntityPicker` from `apps/web/src/ha`). Without an HA connection it is a typed entity id (`domain.object_id`); with m3-connect's picker it lists matching entities (`DEVICE_KIND_DOMAINS` in `plan-schema` says which domains fit each kind). Clearing the field unlinks the device.
 - Door sensors should be `binary_sensor` entities with `device_class: door` (`on` = open).
 - `mount`, `wallId` and `variant` are optional, so older plans stay valid; an omitted `mount` means the kind's default. The API validates plans with the same schema, so a running API must be rebuilt to keep these fields.
+
+Each fitting is one bound mesh (one material, so the card can recolour it; a fan's hub and blades are symmetric so the card spins them in place) plus inert detail meshes named `<bound name>_<Part>` (role `deviceDetail`, `partOf` the device id). The card never binds the details, so a switched-on AC tints only its body and a playing TV lights only its screen. Materials are per finish (`DeviceDiffuser`, `DeviceFixture`, `DeviceBlade`, `DeviceAppliance`, `DeviceCasing`, `DeviceScreen`, `DeviceGrille`) instead of one amber placeholder.
 
 Node names come from `packages/geometry` and are unchanged by M3 (hierarchy in `docs/plan.md` section 4). They do not depend on the entity id, so linking or relinking an entity never renames a node.
 
