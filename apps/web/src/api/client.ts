@@ -1,3 +1,10 @@
+import {
+  HA_VAULT_HEADER,
+  HA_VAULT_HEADER_VALUE,
+  type DetectBody,
+  type DetectionInfo,
+  type DetectionJob,
+} from '@floorplan/plan-schema';
 import type {
   CreateFloorBody,
   CreateProjectBody,
@@ -34,16 +41,18 @@ async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-  init: { contentType?: string; signal?: AbortSignal } = {},
+  init: { contentType?: string; signal?: AbortSignal; headers?: Record<string, string> } = {},
 ): Promise<T> {
   const raw = body instanceof Blob;
   const res = await fetch(`${BASE}${path}`, {
     method,
     signal: init.signal,
-    headers:
-      body === undefined
-        ? undefined
-        : { 'Content-Type': init.contentType ?? (raw ? body.type : 'application/json') },
+    headers: {
+      ...init.headers,
+      ...(body === undefined
+        ? {}
+        : { 'Content-Type': init.contentType ?? (raw ? body.type : 'application/json') }),
+    },
     body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });
   const text = await res.text();
@@ -99,6 +108,20 @@ export const api = {
     const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
     return { blob: await res.blob(), fileName: name?.[1] ?? null };
   },
+  /** Whether the API has a Claude backend configured (AI plan reading, M4). */
+  detectionInfo: () => request<DetectionInfo>('GET', '/detection'),
+  /** Starts an AI read of the floor's stored image; poll `getDetection`. */
+  startDetection: (floorId: string, body: DetectBody = {}) =>
+    request<DetectionJob>('POST', `/floors/${floorId}/detect`, body, { headers: APP_HEADER }),
+  getDetection: (floorId: string, signal?: AbortSignal) =>
+    request<DetectionJob>('GET', `/floors/${floorId}/detect`, undefined, { signal }),
+  cancelDetection: (floorId: string) =>
+    request<DetectionJob>('DELETE', `/floors/${floorId}/detect`, undefined, {
+      headers: APP_HEADER,
+    }),
 };
+
+/** Paid and secret routes only answer the app's own page (see the API's SameOriginGuard). */
+const APP_HEADER = { [HA_VAULT_HEADER]: HA_VAULT_HEADER_VALUE };
 
 export type Api = typeof api;

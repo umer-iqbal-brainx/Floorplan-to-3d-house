@@ -1,11 +1,13 @@
 ---
-diff_hash: f4bca9ef1094c8ae653909c25437c95c120775ad588504b2d03d470dea336360
-reviewed_at: 2026-12-08T14:57:19Z
+diff_hash: b544f6199c70f210a8c73b206975065a1666fba8b56284c26cc6bdc75c947613
+reviewed_at: 2026-12-08T17:25:07Z
 ---
 
 ## Summary
 
-Adds Home Assistant entity suggestions for devices: a pure ranking module (`apps/web/src/ha/suggest.ts`) that scores entities by room/area match, domain and kind words; a "Suggested for this room" group and a one-click "Suggested" box in the entity picker; a floor-level "Link N suggested entities" button backed by a new `setDeviceEntities` reducer action (one undo step); tests and docs. Stack: React (Vite, TypeScript). The reducer change is sound (`commitPlan` skips no-op plans, invalid ids are dropped, undo covered by a test). Two correctness gaps in the suggestion logic and one efficiency note.
+M4 web UI for AI plan reading. Adds `AiReadPanel` (start, poll, cancel an AI read of the floor image; load the draft as one undo step after a replace confirmation; keep, discard back to the pre-draft plan, or read again), pure text helpers in `ai/draft.ts` with tests, detection endpoints in the API client (with the same-origin app header on the paid routes), a `loadPlan` editor action plus a `command` prop on `PlanEditor`, and violet highlighting of `source: 'ai'` walls while a draft is under review. Stack: React (Vite, TypeScript). Scope: all changes (staged with `git add -A`). Vitest (src/ai, src/editor: 108 tests) and `tsc --noEmit` pass.
+
+The editor plumbing is sound: `PlanEditor` is keyed by floor and generation and seeds `lastCommand` with the current `seq`, so a stale command is not replayed on remount, and `floor.plan` is updated synchronously by `changePlan`, so the baseline and `hasWork` checks see current edits. The findings are all in the panel's job lifecycle.
 
 ## Findings
 
@@ -13,33 +15,41 @@ Adds Home Assistant entity suggestions for devices: a pure ranking module (`apps
 
 ### High (0)
 
-### Medium (2)
-- **apps/web/src/ha/suggest.ts:84** — The "named for another kind" exclusion also drops entities in the kind's own domain. A `fan.bedroom_ceiling` or `fan.air_purifier` (no "fan" word, but "ceiling"/"air" are light/AC words) is never suggested for a fan, and `switch.led_strip` is never suggested for a switch, even though the domain itself says what the entity is. The rule is meant for generic domains (`input_boolean`, `switch` used as a light, `binary_sensor`), per the comment's own examples. Fix: apply it only when `!ownDomain` (or when the domain is not the kind's first domain), and add a test such as `fan.bedroom_ceiling` in area "Bedroom" being a strong fan suggestion. *(correctness)*
+### Medium (3)
+- **apps/web/src/ai/AiReadPanel.tsx:145** — Polling uses `setInterval` with no in-flight guard, so a `GET /detect` slower than 2 s overlaps the next one; two responses can both report `done` and call `load` twice (two replace confirmations, and the second `hasWork` check still sees the pre-draft plan because the parent has not re-rendered yet). *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Valid entities are silently missing from the suggestion list, the one-click "Suggested" box and the auto-link button. The picker still lists them by area, so linking by hand works, hence Medium rather than High.
-- **apps/web/src/ha/AutoLinkButton.tsx:20** — `autoLinks` is documented to skip entities "linked on other floors" via `takenElsewhere`, but the only caller never passes it (and `DeviceSection`'s `taken` set is also floor-local). On a multi-floor project with repeated room names ("Bedroom", "Bathroom") matching one HA area, auto-link on the second floor links the same entity already used on the first floor. Either wire the other floors' linked entity ids through to `AutoLinkButton`/`EntityPicker`, or drop the unused parameter and its doc claim and note the limitation in `docs/ha-connect.md`. *(correctness)*
+  - ai_reasoning: Each poll response also replaces `phase.job`, so the effect tears down and restarts both intervals on every response. Use a chained `setTimeout` (schedule the next poll after the current one settles) or skip a tick while a request is pending.
+- **apps/web/src/ai/AiReadPanel.tsx:153** — When "Read again" fails (poll returns `failed`, or `start()` throws at line 177), the phase becomes `failed` while `reviews` still holds the earlier draft and its baseline. The Keep/Discard controls and the AI wall highlight disappear, and the stale baseline comes back only after switching floors, or is silently reused by the next successful read's Discard, which then wipes edits made in between. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: The editor state only holds the current floor's plan (`FloorRef` is id/name/index), so the cross-floor dedupe the function advertises never happens in the app. Duplicate links are user-reversible (undo), so Medium.
+  - ai_reasoning: `cancel()` and the `cancelled` branch already fall back to `phaseFromReview`; the failure paths should do the same (show the error alongside the review), or clear `reviews` explicitly if abandoning the review is intended.
+- **apps/web/src/ai/AiReadPanel.tsx:101** — `handledJobs` is module memory, so after a page reload every floor whose last job is `done` on the API shows "A draft is ready" again, even if that draft was already kept or discarded. Loading it would replace the user's current plan with an old draft. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Persist the handled marker (for example `sessionStorage`/`localStorage` keyed by `floorId@startedAt`, wrapped in try/catch), or have the API record that a job's draft was consumed.
 
-### Low (1)
-- **apps/web/src/ha/AutoLinkButton.tsx:20** — `autoLinks(plan, list)` reruns on every plan change (each wall edit or device drag step) while connected and re-tokenizes every entity name per unlinked device (devices x entities regex splits). With a few thousand HA entities and dozens of devices this is noticeable work per pointer move. Consider memoizing on `plan.devices`/`plan.rooms` instead of `plan`, or precomputing entity word sets once per entity list. *(efficiency)*
+### Low (2)
+- **apps/web/src/ai/AiReadPanel.tsx:240** — `phase.job.draft!` (and `props.job.draft!` at line 303) assume every `done` job has a draft, but `DetectionJob.draft` is typed `DetectionDraft | null`. A `done` job with no draft crashes the render from the pickup effect, and in the poll path `load` returns early and leaves the panel polling forever. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: No functional impact; only a potential UI lag on large HA installs.
+  - ai_reasoning: Treat `status === 'done' && !draft` as a failure (or narrow the type in the schema) instead of asserting non-null.
+- **apps/web/src/ai/AiReadPanel.tsx:98** — The pickup `getDetection` on mount is not cancelled when the user clicks "Read plan with AI" before it resolves; a late response for an older `done` job sets the phase to `ready` and overwrites `starting`/`running`, which stops polling the new job. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Ignore the pickup result once `start()` has run (a ref flag), or only apply it while the phase is still `idle`.
 
 ## Reviewed files
-- .claude/launch.json
-- apps/web/src/editor/devices.test.ts
-- apps/web/src/editor/devices.ts
+- .code-reviews/brainx-review.md (deleted previous review file; not reviewed)
+- apps/web/src/ai/AiReadPanel.tsx
+- apps/web/src/ai/ai.css
+- apps/web/src/ai/draft.test.ts
+- apps/web/src/ai/draft.ts
+- apps/web/src/api/client.ts
+- apps/web/src/editor/EditorCanvas.tsx
+- apps/web/src/editor/PlanEditor.tsx
+- apps/web/src/editor/canvasShapes.tsx
+- apps/web/src/editor/colors.ts
+- apps/web/src/editor/index.ts
 - apps/web/src/editor/model.ts
-- apps/web/src/editor/panelDevices.tsx
-- apps/web/src/editor/panelTools.tsx
-- apps/web/src/ha/AutoLinkButton.tsx
-- apps/web/src/ha/EntityPicker.tsx
-- apps/web/src/ha/ha.css
-- apps/web/src/ha/index.ts
-- apps/web/src/ha/suggest.test.ts
-- apps/web/src/ha/suggest.ts
-- docs/ha-connect.md
+- apps/web/src/projects/ProjectWorkspace.tsx

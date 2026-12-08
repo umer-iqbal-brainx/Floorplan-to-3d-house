@@ -36,6 +36,25 @@ const EnvSchema = z.object({
       }
       return key;
     }),
+  /** Anthropic API key for AI plan reading. Optional: without it (and the bridge) AI reading is off. */
+  ANTHROPIC_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? v.trim() : null)),
+  /** Local claude-bridge for testing without a key (used only when ANTHROPIC_API_KEY is empty). */
+  CLAUDE_BRIDGE_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? v.trim() : null))
+    .pipe(z.url({ protocol: /^https?$/ }).nullable()),
+  CLAUDE_BRIDGE_SECRET: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? v.trim() : null)),
+  /** Per Claude call. A two-pass read at high effort usually takes 1 to 3 minutes. */
+  AI_TIMEOUT_SECONDS: z.coerce.number().int().min(10).max(3600).default(600),
+  /** Review pass (pass 2) with the overlay image. On by default (Spike C). */
+  AI_REVIEW_PASS: z.enum(['true', 'false']).default('true'),
 });
 
 export interface AppConfig {
@@ -53,6 +72,14 @@ export interface AppConfig {
   haTokenKey: Buffer | null;
   /** Hostnames allowed in Host/Origin for the HA vault routes. */
   haVaultHosts: string[];
+  /** AI plan reading. Secrets here are never logged. */
+  ai: {
+    anthropicApiKey: string | null;
+    bridgeUrl: string | null;
+    bridgeSecret: string | null;
+    timeoutMs: number;
+    reviewPass: boolean;
+  };
 }
 
 /** Injection token for {@link AppConfig}. */
@@ -79,5 +106,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     },
     haTokenKey: e.HA_TOKEN_KEY,
     haVaultHosts: e.HA_VAULT_HOSTS,
+    ai: {
+      anthropicApiKey: e.ANTHROPIC_API_KEY,
+      bridgeUrl: e.CLAUDE_BRIDGE_URL,
+      bridgeSecret: e.CLAUDE_BRIDGE_SECRET,
+      timeoutMs: e.AI_TIMEOUT_SECONDS * 1000,
+      reviewPass: e.AI_REVIEW_PASS === 'true',
+    },
   };
 }

@@ -20,6 +20,7 @@ const TOKENS = {
   wall: ['--fp-plan-wall', '#1a2733'],
   wallExterior: ['--fp-plan-wall-exterior', '#0f1a24'],
   selection: ['--fp-plan-selection', '#0a6e8c'],
+  ai: ['--fp-plan-ai', '#7c3aed'],
   underlay: ['--fp-plan-underlay', 'rgba(82, 96, 107, 0.35)'],
   imageOpacity: ['--fp-plan-image-opacity', '0.55'],
   font: ['--fp-font-sans', "'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif"],
@@ -35,6 +36,8 @@ export interface CanvasColors {
   gridMajor: string;
   wall: string;
   wallExterior: string;
+  /** AI-proposed walls while their draft is under review (M4). */
+  ai: string;
   selection: string;
   /** Faint fill for selected rooms / active tool washes. */
   selectionWash: string;
@@ -69,6 +72,7 @@ export function canvasColors(t: (name: TokenName) => string): CanvasColors {
     gridMajor: t('rule'),
     wall: t('wall'),
     wallExterior: t('wallExterior'),
+    ai: t('ai'),
     selection: t('selection'),
     selectionWash: t('primaryWash'),
     opening: t('ink'),

@@ -155,6 +155,8 @@ export type Action =
   | { type: 'renameRoom'; id: string; label: string }
   | { type: 'setOffset'; offset: Point }
   | { type: 'applyScale'; lengthM: number }
+  /** Replace the whole plan and scale in one undo step (AI draft, or putting the old plan back). */
+  | { type: 'loadPlan'; plan: PlanDoc; mPerPx: number }
   | { type: 'undo' }
   | { type: 'redo' };
 
@@ -351,6 +353,10 @@ function reduceInner(s: EditorState, a: Action, ctx: Ctx): EditorState {
     }
     case 'applyScale':
       return applyScale(s, ctx, a.lengthM);
+    case 'loadPlan': {
+      const out = commit(clearDrafts(s), ctx, { ...doc(s), plan: a.plan, mPerPx: a.mPerPx });
+      return { ...out, tool: 'select', selection: null };
+    }
     case 'undo':
       return canUndo(s.history) ? { ...clearDrafts(s), history: undo(s.history) } : s;
     case 'redo':
