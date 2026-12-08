@@ -381,4 +381,20 @@ describe('wall, ceiling and floor mounts', () => {
     });
     expect(valid(get())).toBe(true);
   });
+
+  it('links several devices in one undo step', () => {
+    const { run, click, get } = setup();
+    run({ type: 'setTool', tool: 'device' }, click(2, 2), click(6, 2));
+    const [a, b] = plan(get()).devices;
+    run({
+      type: 'setDeviceEntities',
+      links: new Map([
+        [a!.id, 'light.kitchen'],
+        [b!.id, 'not an id'],
+      ]),
+    });
+    expect(plan(get()).devices.map((d) => d.entityId)).toEqual(['light.kitchen', null]);
+    run({ type: 'undo' });
+    expect(plan(get()).devices.map((d) => d.entityId)).toEqual([null, null]);
+  });
 });

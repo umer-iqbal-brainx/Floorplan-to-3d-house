@@ -398,6 +398,18 @@ export function setDeviceEntity(plan: PlanDoc, id: string, entityId: string | nu
   };
 }
 
+/** Link several devices at once (one undo step). Invalid ids and unknown devices are ignored. */
+export function setDeviceEntities(plan: PlanDoc, links: ReadonlyMap<string, string>): PlanDoc {
+  let changed = false;
+  const devices = plan.devices.map((d) => {
+    const entityId = links.get(d.id);
+    if (!entityId || entityId === d.entityId || !HA_ENTITY_ID.test(entityId)) return d;
+    changed = true;
+    return { ...d, entityId };
+  });
+  return changed ? { ...plan, devices } : plan;
+}
+
 export function deleteDevices(plan: PlanDoc, ids: ReadonlySet<string>): PlanDoc {
   return { ...plan, devices: plan.devices.filter((d) => !ids.has(d.id)) };
 }

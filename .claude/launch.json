@@ -63,6 +63,23 @@
       },
       "port": 5180,
       "autoPort": false
+    },
+    {
+      "name": "m3-package-web-ha",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@floorplan/web",
+        "exec",
+        "vite",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "env": {
+        "API_URL": "http://localhost:33000"
+      },
+      "port": 5180
     }
   ]
 }

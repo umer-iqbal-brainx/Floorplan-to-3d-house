@@ -26,17 +26,27 @@ export interface PlanEditorProps {
   imageUrl?: string;
   /** All floors of the project (stair targets). Falls back to `floor` and `underlay`. */
   floors?: readonly FloorRef[];
+  /** Entity ids linked to devices on the other floors (left out of entity suggestions). */
+  linkedElsewhere?: ReadonlySet<string>;
   /** Called after every committed edit with the full plan, current scale and offset. */
   onChange(plan: PlanDoc, scale?: Scale, offset?: Vec2): void;
 }
 
+const NONE: ReadonlySet<string> = new Set();
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 
 export function PlanEditor(props: PlanEditorProps) {
   return <PlanEditorInner key={props.floor.id} {...props} />;
 }
 
-function PlanEditorInner({ floor, underlay, imageUrl, floors, onChange }: PlanEditorProps) {
+function PlanEditorInner({
+  floor,
+  underlay,
+  imageUrl,
+  floors,
+  linkedElsewhere = NONE,
+  onChange,
+}: PlanEditorProps) {
   const floorRefs = useMemo<readonly FloorRef[]>(() => {
     if (floors && floors.length > 0) return floors;
     const own = [{ id: floor.id, name: floor.name, index: floor.index }];
@@ -183,6 +193,7 @@ function PlanEditorInner({ floor, underlay, imageUrl, floors, onChange }: PlanEd
           floors={floorRefs}
           floorId={floor.id}
           hasUnderlay={!!underlay}
+          linkedElsewhere={linkedElsewhere}
         />
       </div>
       <StatusBar state={state} zoom={view?.zoom ?? null} />

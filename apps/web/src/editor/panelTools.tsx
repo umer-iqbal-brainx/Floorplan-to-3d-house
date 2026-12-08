@@ -3,6 +3,7 @@ import { OpeningKindSchema, type OpeningKind } from '@floorplan/plan-schema';
 import { useState } from 'react';
 import { NumberField, Panel, Row } from './fields';
 import { doc, plan, scaleSpanPx, type Action, type EditorState, type Tool } from './model';
+import { AutoLinkButton } from '../ha';
 import { DeviceKindPicker } from './panelDevices';
 import { fmt, KIND_LABEL } from './panelLabels';
 
@@ -114,7 +115,13 @@ export function AlignSection(props: {
 }
 
 /** Nothing selected: settings of the active tool and a summary of the plan. */
-export function PlanSection({ state, dispatch }: { state: EditorState; dispatch: Dispatch }) {
+export function PlanSection(props: {
+  state: EditorState;
+  dispatch: Dispatch;
+  /** Entity ids linked on the other floors. */
+  linkedElsewhere: ReadonlySet<string>;
+}) {
+  const { state, dispatch, linkedElsewhere } = props;
   const p = plan(state);
   const title = PLAN_TITLE[state.tool] ?? 'Plan';
   return (
@@ -180,6 +187,11 @@ export function PlanSection({ state, dispatch }: { state: EditorState; dispatch:
         {p.devices.length}
         {p.devices.length > 0 && ` (${p.devices.filter((d) => d.entityId).length} linked)`}
       </Row>
+      <AutoLinkButton
+        plan={p}
+        linkedElsewhere={linkedElsewhere}
+        onLink={(links) => dispatch({ type: 'setDeviceEntities', links })}
+      />
       <details className="pe-keys">
         <summary>Shortcuts</summary>
         <ul>

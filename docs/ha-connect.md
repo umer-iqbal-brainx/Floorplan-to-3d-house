@@ -75,6 +75,12 @@ The domains come from `DEVICE_KIND_DOMAINS` in `packages/plan-schema`. With the 
 
 The app does not create entities in Home Assistant. Each device must link to an entity HA already has: a real device added through its integration (Hue, Tuya, Shelly...), or a helper (Settings > Devices & services > Helpers > Toggle) for testing. On the pushed card, clicking a linked light, fan, TV, AC or switch turns it on or off (`docs/ha-package.md`, Click to toggle).
 
+Suggestions (`apps/web/src/ha/suggest.ts`). The app ranks entities for each device by its room name against the entity's area, name and id (spaces, case and `_` ignored, so "Living room" matches `light.light_livingroom`), then by the kind's own domain and kind words (fan, tv, plug, motion...). An entity named for another kind is never suggested (`input_boolean.door_kitchen` is not a TV), nor is one already linked to another device (on any floor). A device's own domain wins over such words (`fan.bedroom_ceiling` is a fan).
+
+- Picker: before you type, entities that match the room are listed first under "Suggested for this room".
+- Device panel: when the best match is strong (room match, and the kind's own domain or named for the kind), a "Suggested" box links it in one click.
+- Floor panel (nothing selected): "Link N suggested entities" links every unlinked device that has a strong match, each entity once, in one undo step. Rooms with generic names ("Room 1") get no strong matches; name the rooms to use it.
+
 The list is grouped by area, then domain, and searchable by name, id or area. Without a connection the picker is a plain text field that accepts any valid entity id. Links are saved in the project, not in HA.
 
 Entities without a registry entry (for example YAML template entities without a `unique_id`) have no area and show under "No area". A non-admin account cannot read the registries, so every entity shows under "No area".

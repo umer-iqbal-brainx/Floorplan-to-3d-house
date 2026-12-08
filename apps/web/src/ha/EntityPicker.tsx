@@ -1,6 +1,14 @@
 import { type DeviceKind, HA_ENTITY_ID } from '@floorplan/plan-schema';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { type HaEntity, NO_AREA, entityFitsKind, groupEntities, matchesQuery } from './entities';
+import {
+  type EntityGroup,
+  type HaEntity,
+  NO_AREA,
+  entityFitsKind,
+  groupEntities,
+  matchesQuery,
+} from './entities';
+import { suggestEntities } from './suggest';
 import { useHa } from './useHa';
 import './ha.css';
 
@@ -12,6 +20,11 @@ export interface EntityPickerProps {
   onChange(entityId?: string): void;
   /** Id for the input, so a surrounding `<label htmlFor>` works. */
   id?: string;
+  /**
+   * Suggest entities for the device's room: `roomLabel` is the room's name, `taken` the entity
+   * ids other devices already link.
+   */
+  suggest?: { roomLabel: string | null; taken: ReadonlySet<string> };
 }
 
 const PLACEHOLDER: Record<DeviceKind, string> = {
@@ -43,7 +56,7 @@ const MAX_OPTIONS = 200;
  * grouped by area, with friendly names. Without a connection it is a plain entity id field.
  * Any valid typed id is accepted, so a link can point at an entity HA does not show yet.
  */
-export function EntityPicker({ kind, value, onChange, id }: EntityPickerProps) {
+export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPickerProps) {
   const { status, entities } = useHa();
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
@@ -65,10 +78,32 @@ export function EntityPicker({ kind, value, onChange, id }: EntityPickerProps) {
   const current = value ? all.find((e) => e.entityId === value) : undefined;
   const text = query ?? value ?? '';
 
+  const suggestions = useMemo(
+    () =>
+      suggest && connected
+        ? suggestEntities(all, { kind }, suggest.roomLabel, suggest.taken).filter(
+            (x) => x.entity.entityId !== value,
+          )
+        : [],
+    [all, kind, suggest, connected, value],
+  );
+  /** Linking this one takes one click: its room matches and the device is not linked yet. */
+  const offer = !value && suggestions[0]?.strong ? suggestions[0].entity : undefined;
+
   const groups = useMemo(() => {
     const q = query ?? '';
-    return groupEntities(all.filter((e) => matchesQuery(e, q)).slice(0, MAX_OPTIONS));
-  }, [all, query]);
+    const found = all.filter((e) => matchesQuery(e, q)).slice(0, MAX_OPTIONS);
+    // Before typing, the suggestions lead the list (and are not repeated under their area).
+    const inRoom = suggestions.filter((x) => x.inRoom);
+    if (q !== '' || inRoom.length === 0) return groupEntities(found);
+    const top = new Set(inRoom.map((x) => x.entity));
+    const lead: EntityGroup = {
+      key: 'suggested',
+      label: 'Suggested for this room',
+      entities: [...top],
+    };
+    return [lead, ...groupEntities(found.filter((e) => !top.has(e)))];
+  }, [all, query, suggestions]);
   const flat = useMemo(() => groups.flatMap((g) => g.entities), [groups]);
   const showList = open && connected;
 
@@ -210,6 +245,21 @@ export function EntityPicker({ kind, value, onChange, id }: EntityPickerProps) {
       <p id={hintId} className="ha-picker-hint" data-error={error !== null} aria-live="polite">
         {error ?? hint}
       </p>
+      {offer && !showList ? (
+        <div className="ha-suggest">
+          <span className="ha-suggest-text">
+            Suggested: <strong>{offer.name}</strong>{' '}
+            <span className="ha-picker-meta">{offer.entityId}</span>
+          </span>
+          <button
+            type="button"
+            className="btn btn-quiet ha-suggest-link"
+            onClick={() => pick(offer)}
+          >
+            Link
+          </button>
+        </div>
+      ) : null}
       <div
         ref={listRef}
         id={listId}

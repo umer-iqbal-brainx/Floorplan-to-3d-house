@@ -8,7 +8,7 @@ import {
   type LightVariant,
   type PlanDoc,
 } from '@floorplan/plan-schema';
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { EntityPicker } from '../ha';
 import {
   DEVICE_KINDS,
@@ -128,13 +128,29 @@ export function DeviceKindPicker(props: {
   );
 }
 
-export function DeviceSection(props: { device: Device; plan: PlanDoc; dispatch: Dispatch }) {
-  const { device: d, plan, dispatch } = props;
+export function DeviceSection(props: {
+  device: Device;
+  plan: PlanDoc;
+  /** Entity ids linked on the other floors. */
+  linkedElsewhere: ReadonlySet<string>;
+  dispatch: Dispatch;
+}) {
+  const { device: d, plan, linkedElsewhere, dispatch } = props;
   const entityInput = useId();
   const room = plan.rooms.find((r) => r.id === d.roomId);
   const opening = d.openingId ? plan.openings.find((o) => o.id === d.openingId) : undefined;
   const mounts = DEVICE_MOUNTS[d.kind];
   const mount = deviceMount(d);
+  const suggest = useMemo(
+    () => ({
+      roomLabel: room?.label ?? null,
+      taken: new Set([
+        ...linkedElsewhere,
+        ...plan.devices.flatMap((x) => (x.id !== d.id && x.entityId ? [x.entityId] : [])),
+      ]),
+    }),
+    [room?.label, plan.devices, d.id, linkedElsewhere],
+  );
   return (
     <Panel title={DEVICE_LABEL[d.kind]}>
       <Row label="Type">
@@ -178,6 +194,7 @@ export function DeviceSection(props: { device: Device; plan: PlanDoc; dispatch: 
           id={entityInput}
           kind={d.kind}
           value={d.entityId ?? undefined}
+          suggest={suggest}
           onChange={(entityId) =>
             dispatch({ type: 'setDeviceEntity', id: d.id, entityId: entityId ?? null })
           }
