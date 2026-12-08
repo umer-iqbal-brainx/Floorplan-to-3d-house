@@ -116,14 +116,17 @@ export function useEditorKeys(
   dispatch: (a: Action) => void,
   fit: () => void,
   root?: { current: HTMLElement | null },
+  /** Off while the editor is folded away: its shortcuts must not edit a plan nobody can see. */
+  enabled = true,
 ) {
   const [panKey, setPanKey] = useState(false);
-  const live = useRef({ state, fit });
+  const live = useRef({ state, fit, enabled });
   useEffect(() => {
-    live.current = { state, fit };
+    live.current = { state, fit, enabled };
   });
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
+      if (!live.current.enabled) return;
       if (isTextEntry(e.target) || activatesControl(e.target, e.key)) return;
       if (root && outsideEditor(e.target, root.current)) return;
       const cmd = keyCommand(e, live.current.state);

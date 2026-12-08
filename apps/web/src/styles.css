@@ -351,11 +351,13 @@ select {
 .workspace {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 288px 1fr;
+  display: flex;
 }
 
+/* Width comes from the saved layout (--ws-sidebar); a folded sidebar leaves a rail. */
 .sidebar {
+  flex: 0 0 var(--ws-sidebar, 288px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -370,6 +372,28 @@ select {
   gap: var(--fp-space-3);
   padding: var(--fp-space-4);
   border-bottom: 1px solid var(--fp-color-rule);
+}
+
+.sidebar[hidden],
+.pane[hidden] {
+  display: none;
+}
+
+/* Project name row: fold button, name, save status. */
+.sidebar-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--fp-space-2);
+  row-gap: var(--fp-space-1);
+}
+
+.sidebar-head .save-status {
+  grid-column: 2;
+}
+
+.workspace > .rail {
+  border-right: 1px solid var(--fp-color-rule);
 }
 
 .sidebar-section h2 {
@@ -584,6 +608,7 @@ select {
 }
 
 .main {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -593,10 +618,31 @@ select {
 .panes {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--fp-space-3);
+  display: flex;
   padding: var(--fp-space-3);
+}
+
+/* The splitter is the gutter between the panes; shares come from --plan-share. */
+.panes > .splitter {
+  margin: 0;
+}
+
+.pane-plan {
+  flex: var(--plan-share, 0.5) 1 0px;
+}
+
+.pane-model {
+  flex: calc(1 - var(--plan-share, 0.5)) 1 0px;
+}
+
+.panes[data-folded='plan'] .pane-model,
+.panes[data-folded='model'] .pane-plan {
+  flex: 1 1 0px;
+}
+
+.panes > .rail {
+  border: 1px solid var(--fp-color-rule);
+  border-radius: var(--fp-radius-md);
 }
 
 .pane {
@@ -628,6 +674,10 @@ select {
 .pane-toolbar h2 {
   font-size: var(--fp-text-md);
   margin-right: auto;
+}
+
+.pane-toolbar .fold-btn {
+  margin-inline: calc(-1 * var(--fp-space-1));
 }
 
 .pane-body {
@@ -683,10 +733,42 @@ select {
   position: relative;
 }
 
+/* Narrow: the panes stack, a folded pane keeps a one-line header, and there is no splitter. */
 @media (max-width: 1000px) {
   .panes {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(320px, 1fr) minmax(320px, 1fr);
+    flex-direction: column;
+    gap: var(--fp-space-3);
+    overflow-y: auto;
+  }
+
+  .panes > .splitter {
+    display: none;
+  }
+
+  .pane-plan,
+  .pane-model,
+  .panes[data-folded] .pane-plan,
+  .panes[data-folded] .pane-model {
+    flex: 1 0 320px;
+  }
+
+  .panes > .rail,
+  .workspace > .rail {
+    flex-direction: row;
+    width: auto;
+    min-height: 44px;
+    padding: 0 var(--fp-space-2);
+  }
+
+  .panes > .rail .rail-label,
+  .workspace > .rail .rail-label {
+    writing-mode: horizontal-tb;
+  }
+
+  /* Folding arrows point the way the pane now moves: up and down when stacked. */
+  .panes .fold-btn svg,
+  .panes > .rail .rail-icon svg {
+    rotate: 90deg;
   }
 }
 
@@ -697,12 +779,27 @@ select {
   }
 
   .workspace {
-    grid-template-columns: 1fr;
+    flex-direction: column;
   }
 
   .sidebar {
+    flex: none;
     border-right: none;
     border-bottom: 1px solid var(--fp-color-rule);
+  }
+
+  .workspace > .splitter {
+    display: none;
+  }
+
+  .workspace > .rail {
+    border-right: none;
+    border-bottom: 1px solid var(--fp-color-rule);
+  }
+
+  .workspace .sidebar-head .fold-btn svg,
+  .workspace > .rail .rail-icon svg {
+    rotate: 90deg;
   }
 
   .projects li {

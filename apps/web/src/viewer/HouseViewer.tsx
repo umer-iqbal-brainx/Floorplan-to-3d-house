@@ -1,7 +1,7 @@
 import { buildHouse, disposeObject } from '@floorplan/geometry';
 import type { Project } from '@floorplan/plan-schema';
 import { Grid, OrbitControls } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useStore, useThree } from '@react-three/fiber';
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { readSceneColors } from './sceneColors';
@@ -16,6 +16,23 @@ import {
 } from './viewMode';
 import { inRoom, zoomStep, type ZoomMove } from './wallPass';
 import './viewer.css';
+
+/**
+ * Resizing the canvas clears it, and the frame loop would only redraw on the next animation frame,
+ * so a pane being dragged would flash blank. Draw again straight after the renderer resizes.
+ */
+function RenderOnResize() {
+  const store = useStore();
+  useEffect(() => {
+    let last = store.getState().size;
+    return store.subscribe((s) => {
+      if (s.size === last) return;
+      last = s.size;
+      s.gl.render(s.scene, s.camera);
+    });
+  }, [store]);
+  return null;
+}
 
 export interface HouseViewerProps {
   project: Project;
@@ -73,7 +90,8 @@ export function HouseViewer({
   }, [house]);
 
   return (
-    <div className="house-viewer">
+    // Same colour as the scene, so the strip uncovered while a pane grows does not flash.
+    <div className="house-viewer" style={{ background: colors.background }}>
       <Canvas camera={{ fov: FOV, near: 0.1, far: 1000, position: [15, 12, 10] }}>
         <color attach="background" args={[colors.background]} />
         <hemisphereLight args={[colors.skyLight, colors.groundLight, 1.7]} />
@@ -92,6 +110,7 @@ export function HouseViewer({
         <primitive object={house} />
         <WallPassZoom house={house} fitKey={fitKey} topDown={topDown} />
         <CameraRig house={house} fitKey={fitKey} topDown={topDown} />
+        <RenderOnResize />
       </Canvas>
       <div className="hv-toolbar">
         <FloorControls

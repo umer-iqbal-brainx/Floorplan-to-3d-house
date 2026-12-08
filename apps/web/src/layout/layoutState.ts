@@ -16,8 +16,11 @@ export interface SizeSpec {
 export const SIDEBAR: SizeSpec = { min: 220, max: 480, initial: 288, step: 16 };
 export const PANEL: SizeSpec = { min: 220, max: 420, initial: 264, step: 16 };
 
-/** Plan and 3D panes share the main area; `split` is the plan's share of it. */
-export const SPLIT = { initial: 0.5, step: 0.02, minPlanPx: 320, minModelPx: 280 };
+/**
+ * Plan and 3D panes share the main area; `split` is the plan's share of it. The plan's minimum
+ * fits the drawing area (160 px), the properties panel at its narrowest (220 px) and a splitter.
+ */
+export const SPLIT = { initial: 0.5, step: 0.02, minPlanPx: 400, minModelPx: 280 };
 
 /** Which main pane is folded. One value, so both can never be folded at once. */
 export type MainCollapsed = 'none' | 'plan' | 'model';
@@ -75,7 +78,8 @@ export function toggleMain(layout: Layout, pane: 'plan' | 'model'): Layout {
 }
 
 /** What a key press on a splitter does. */
-export type SplitterKey = { type: 'step'; steps: number } | { type: 'min' | 'max' | 'toggle' };
+export type SplitterKey =
+  { type: 'step'; steps: number } | { type: 'min' } | { type: 'max' } | { type: 'toggle' };
 
 /**
  * Keys of a vertical splitter (between columns), WAI-ARIA window splitter pattern. `grows` is the

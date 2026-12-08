@@ -34,14 +34,14 @@ describe('clampSize', () => {
 
 describe('clampSplit', () => {
   it('leaves each main pane at least its minimum width', () => {
-    // 1000 px: plan needs 320, model 280.
-    expect(clampSplit(0.1, 1000)).toBeCloseTo(0.32);
+    // 1000 px: plan needs 400, model 280.
+    expect(clampSplit(0.1, 1000)).toBeCloseTo(0.4);
     expect(clampSplit(0.9, 1000)).toBeCloseTo(0.72);
     expect(clampSplit(0.5, 1000)).toBe(0.5);
   });
   it('splits evenly when the area is too narrow for both minimums', () => {
-    expect(splitBounds(500)).toEqual({ min: 0.5, max: 0.5 });
-    expect(clampSplit(0.8, 500)).toBe(0.5);
+    expect(splitBounds(600)).toEqual({ min: 0.5, max: 0.5 });
+    expect(clampSplit(0.8, 600)).toBe(0.5);
   });
   it('keeps a stored share inside 0.05..0.95 without a width', () => {
     expect(clampSplit(0)).toBe(0.05);
