@@ -1,0 +1,143 @@
+{
+  "image": { "width": 500, "height": 400 },
+  "units": "metric",
+  "stated_scale": null,
+  "walls": [
+    {
+      "id": "top",
+      "x1": 50,
+      "y1": 50,
+      "x2": 450,
+      "y2": 50,
+      "thickness_px": 8,
+      "exterior": true,
+      "confidence": 0.95
+    },
+    {
+      "id": "right",
+      "x1": 450,
+      "y1": 50,
+      "x2": 450,
+      "y2": 350,
+      "thickness_px": 8,
+      "exterior": true,
+      "confidence": 0.95
+    },
+    {
+      "id": "bottom",
+      "x1": 450,
+      "y1": 350,
+      "x2": 50,
+      "y2": 350,
+      "thickness_px": 8,
+      "exterior": true,
+      "confidence": 0.95
+    },
+    {
+      "id": "left",
+      "x1": 50,
+      "y1": 351,
+      "x2": 51,
+      "y2": 50,
+      "thickness_px": 8,
+      "exterior": true,
+      "confidence": 0.9
+    },
+    {
+      "id": "mid",
+      "x1": 251,
+      "y1": 52,
+      "x2": 249,
+      "y2": 348,
+      "thickness_px": 4,
+      "exterior": false,
+      "confidence": 0.8
+    }
+  ],
+  "openings": [
+    {
+      "id": "d1",
+      "wall_id": "mid",
+      "type": "door",
+      "x1": 250,
+      "y1": 180,
+      "x2": 250,
+      "y2": 225,
+      "hinge_side": "start",
+      "swing_side": "left",
+      "confidence": 0.85
+    },
+    {
+      "id": "win1",
+      "wall_id": "top",
+      "type": "window",
+      "x1": 300,
+      "y1": 50,
+      "x2": 400,
+      "y2": 50,
+      "hinge_side": null,
+      "swing_side": null,
+      "confidence": 0.9
+    },
+    {
+      "id": "ghost",
+      "wall_id": "top",
+      "type": "window",
+      "x1": 150,
+      "y1": 200,
+      "x2": 180,
+      "y2": 200,
+      "hinge_side": null,
+      "swing_side": null,
+      "confidence": 0.3
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "label": "Living Room",
+      "polygon": [
+        [54, 54],
+        [246, 54],
+        [246, 346],
+        [54, 346]
+      ],
+      "dimension_text": "4.00 x 3.75",
+      "width_m": 4,
+      "length_m": 3.75,
+      "confidence": 0.9
+    },
+    {
+      "id": "r2",
+      "label": "Kitchen",
+      "polygon": [
+        [254, 54],
+        [446, 54],
+        [446, 346],
+        [254, 346]
+      ],
+      "dimension_text": null,
+      "width_m": null,
+      "length_m": null,
+      "confidence": 0.85
+    }
+  ],
+  "stairs": [
+    {
+      "id": "s1",
+      "polygon": [
+        [60, 60],
+        [100, 60],
+        [100, 200],
+        [60, 200]
+      ],
+      "treads": null,
+      "direction": "up",
+      "confidence": 0.6
+    }
+  ],
+  "scale_hints": [
+    { "source_text": "10.00", "x1": 50, "y1": 30, "x2": 450, "y2": 30, "length_m": 10 }
+  ],
+  "warnings": ["Kitchen counter hides part of a wall."]
+}
