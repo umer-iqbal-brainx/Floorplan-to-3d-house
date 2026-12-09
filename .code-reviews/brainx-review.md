@@ -1,13 +1,11 @@
 ---
-diff_hash: b544f6199c70f210a8c73b206975065a1666fba8b56284c26cc6bdc75c947613
-reviewed_at: 2026-12-08T17:25:07Z
+diff_hash: d677fe64c4ea29931ff128c77e7c88a007602b94063c57664d8efc6d1d3c7a7a
+reviewed_at: 2026-12-09T13:06:45Z
 ---
 
 ## Summary
 
-M4 web UI for AI plan reading. Adds `AiReadPanel` (start, poll, cancel an AI read of the floor image; load the draft as one undo step after a replace confirmation; keep, discard back to the pre-draft plan, or read again), pure text helpers in `ai/draft.ts` with tests, detection endpoints in the API client (with the same-origin app header on the paid routes), a `loadPlan` editor action plus a `command` prop on `PlanEditor`, and violet highlighting of `source: 'ai'` walls while a draft is under review. Stack: React (Vite, TypeScript). Scope: all changes (staged with `git add -A`). Vitest (src/ai, src/editor: 108 tests) and `tsc --noEmit` pass.
-
-The editor plumbing is sound: `PlanEditor` is keyed by floor and generation and seeds `lastCommand` with the current `seq`, so a stale command is not replayed on remount, and `floor.plan` is updated synchronously by `changePlan`, so the baseline and `hasWork` checks see current edits. The findings are all in the panel's job lifecycle.
+Hardens the claude-bridge backend for long AI reads. `BridgeClaudeClient` now sends requests through the `undici` package's `fetch` with its own `Agent` (headers/body timeouts set to the call timeout plus 60 s, so Node's default 300 s headers timeout no longer cuts off high-effort reads), caps the timeout at the bridge's 30-minute limit (`BRIDGE_MAX_TIMEOUT_MS`), waits 30 s past that limit so the bridge's own 504 arrives first, and maps bridge error codes (401, 403, 504, others with a truncated detail) to clear `ExtractionError`s via `bridgeError`. Adds `undici` as an API dependency, a stand-in-server test suite for the bridge client, and env-example notes about the bridge's timeout and localhost-only access. Stack: NestJS (`apps/api`). Scope: all changes (staged with `git add -A`). `vitest run test/detection.bridge.test.ts` (5 tests) and `tsc --noEmit` pass. The secret is never echoed in error messages (covered by a test). `undici@8.13.1` was already in the lockfile; Node 24 (repo engines and Dockerfile) satisfies it.
 
 ## Findings
 
@@ -15,41 +13,23 @@ The editor plumbing is sound: `PlanEditor` is keyed by floor and generation and 
 
 ### High (0)
 
-### Medium (3)
-- **apps/web/src/ai/AiReadPanel.tsx:145** — Polling uses `setInterval` with no in-flight guard, so a `GET /detect` slower than 2 s overlaps the next one; two responses can both report `done` and call `load` twice (two replace confirmations, and the second `hasWork` check still sees the pre-draft plan because the parent has not re-rendered yet). *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Each poll response also replaces `phase.job`, so the effect tears down and restarts both intervals on every response. Use a chained `setTimeout` (schedule the next poll after the current one settles) or skip a tick while a request is pending.
-- **apps/web/src/ai/AiReadPanel.tsx:153** — When "Read again" fails (poll returns `failed`, or `start()` throws at line 177), the phase becomes `failed` while `reviews` still holds the earlier draft and its baseline. The Keep/Discard controls and the AI wall highlight disappear, and the stale baseline comes back only after switching floors, or is silently reused by the next successful read's Discard, which then wipes edits made in between. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `cancel()` and the `cancelled` branch already fall back to `phaseFromReview`; the failure paths should do the same (show the error alongside the review), or clear `reviews` explicitly if abandoning the review is intended.
-- **apps/web/src/ai/AiReadPanel.tsx:101** — `handledJobs` is module memory, so after a page reload every floor whose last job is `done` on the API shows "A draft is ready" again, even if that draft was already kept or discarded. Loading it would replace the user's current plan with an old draft. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Persist the handled marker (for example `sessionStorage`/`localStorage` keyed by `floorId@startedAt`, wrapped in try/catch), or have the API record that a job's draft was consumed.
+### Medium (0)
 
 ### Low (2)
-- **apps/web/src/ai/AiReadPanel.tsx:240** — `phase.job.draft!` (and `props.job.draft!` at line 303) assume every `done` job has a draft, but `DetectionJob.draft` is typed `DetectionDraft | null`. A `done` job with no draft crashes the render from the pickup effect, and in the poll path `load` returns early and leaves the panel polling forever. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Treat `status === 'done' && !draft` as a failure (or narrow the type in the schema) instead of asserting non-null.
-- **apps/web/src/ai/AiReadPanel.tsx:98** — The pickup `getDetection` on mount is not cancelled when the user clicks "Read plan with AI" before it resolves; a late response for an older `done` job sets the phase to `ready` and overwrites `starting`/`running`, which stops polling the new job. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Ignore the pickup result once `start()` has run (a ref flag), or only apply it while the phase is still `idle`.
+- **apps/api/src/detection/claude.client.ts:193** — The JSDoc that describes `BridgeClaudeClient` ("Local claude-bridge (`POST /api/chat`)...") is now separated from the class by the new `BRIDGE_MAX_TIMEOUT_MS` and `bridgeError` declarations, leaving two back-to-back doc blocks above the constant; the class has no doc and editors show only the second block for the constant. *(maintainability)*
+  - status: resolved
+  - dev_reasoning: Fixed as suggested.
+  - ai_reasoning: Move the class comment down so it sits directly above `export class BridgeClaudeClient`, and keep only the 30-minute note above the constant.
+- **apps/api/src/detection/claude.client.ts:210** — The 403 message tells the user to "Call it at 127.0.0.1", but the Docker setup reaches the bridge at `host.docker.internal`, where that advice cannot work; `infra/.env.example` (added in this same diff) says the fix there is turning on "Share on network" and setting a secret. *(correctness)*
+  - status: resolved
+  - dev_reasoning: Fixed as suggested.
+  - ai_reasoning: Mention both options in the message, for example "...(403). Call it at 127.0.0.1, or turn on Share on network in the bridge and set CLAUDE_BRIDGE_SECRET."
 
 ## Reviewed files
 - .code-reviews/brainx-review.md (deleted previous review file; not reviewed)
-- apps/web/src/ai/AiReadPanel.tsx
-- apps/web/src/ai/ai.css
-- apps/web/src/ai/draft.test.ts
-- apps/web/src/ai/draft.ts
-- apps/web/src/api/client.ts
-- apps/web/src/editor/EditorCanvas.tsx
-- apps/web/src/editor/PlanEditor.tsx
-- apps/web/src/editor/canvasShapes.tsx
-- apps/web/src/editor/colors.ts
-- apps/web/src/editor/index.ts
-- apps/web/src/editor/model.ts
-- apps/web/src/projects/ProjectWorkspace.tsx
+- apps/api/.env.example
+- apps/api/package.json
+- apps/api/src/detection/claude.client.ts
+- apps/api/test/detection.bridge.test.ts
+- infra/.env.example
+- pnpm-lock.yaml (dependency change only: adds `undici` 8.13.1 to the api importer)
