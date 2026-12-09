@@ -40,6 +40,7 @@ const raw = (walls: RawWall[], openings: RawOpening[] = [], size = 100): RawExtr
   openings,
   rooms: [],
   stairs: [],
+  devices: [],
   scale_hints: [],
   warnings: [],
 });

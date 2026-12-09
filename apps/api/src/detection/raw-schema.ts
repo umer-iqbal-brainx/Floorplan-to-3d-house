@@ -54,6 +54,21 @@ export const RawExtractionSchema = z.object({
       confidence: n,
     }),
   ),
+  // Answers from before devices were read have none.
+  devices: z
+    .array(
+      z.object({
+        id: z.string(),
+        kind: z.enum(['light', 'fan', 'ac', 'tv', 'switch', 'sensor', 'cover']),
+        x: n,
+        y: n,
+        mount: z.enum(['ceiling', 'wall', 'floor']).nullable(),
+        variant: z.enum(['bulb', 'tube']).nullable(),
+        label: z.string(),
+        confidence: n,
+      }),
+    )
+    .default([]),
   scale_hints: z.array(z.object({ source_text: z.string(), ...seg, length_m: n })),
   warnings: z.array(z.string()),
 }) satisfies z.ZodType<RawExtraction>;

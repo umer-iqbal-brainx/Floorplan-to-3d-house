@@ -47,7 +47,7 @@ export async function prepareImage(stored: Buffer, maxEdge = MAX_EDGE_PX): Promi
 }
 
 /**
- * Pass-2 overlay: Claude's own walls (red) and openings (blue) over the resized image, in its
+ * Pass-2 overlay: Claude's own walls (red), openings (blue) and devices (green dots) over the resized image, in its
  * pixel frame, as the pass-2 message in docs/ai-extraction-prompt.md describes.
  */
 export async function drawReviewOverlay(
@@ -68,6 +68,11 @@ export async function drawReviewOverlay(
   for (const o of raw.openings) {
     parts.push(
       `<line x1="${n(o.x1)}" y1="${n(o.y1)}" x2="${n(o.x2)}" y2="${n(o.y2)}" stroke="blue" stroke-width="${sw * 2}" stroke-opacity="0.8"/>`,
+    );
+  }
+  for (const d of raw.devices) {
+    parts.push(
+      `<circle cx="${n(d.x)}" cy="${n(d.y)}" r="${sw * 3}" fill="limegreen" fill-opacity="0.75" stroke="darkgreen" stroke-width="${Math.max(1, sw / 2)}"/>`,
     );
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${parts.join('')}</svg>`;

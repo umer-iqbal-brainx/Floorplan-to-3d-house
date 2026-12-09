@@ -4,9 +4,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { makeClaudeClient } from '../src/detection/detection.module.js';
 import { postprocess, signedArea } from '../src/detection/postprocess.js';
-import { OUTPUT_SCHEMA, PASS1_TEMPLATE, SYSTEM_PROMPT } from '../src/detection/prompt.js';
+import {
+  OUTPUT_SCHEMA,
+  PASS1_TEMPLATE,
+  PASS2_TEMPLATE,
+  SYSTEM_PROMPT,
+} from '../src/detection/prompt.js';
 import { parseRaw } from '../src/detection/raw-schema.js';
-import { toPlanDoc } from '../src/detection/to-plan-doc.js';
+import { placeDevice, toPlanDoc } from '../src/detection/to-plan-doc.js';
 import { fill } from '../src/detection/detection.service.js';
 import { loadConfig } from '../src/config.js';
 
@@ -86,8 +91,102 @@ describe('AI draft from a Claude answer', () => {
     expect(solo.dropped.join()).toMatch(/no other floor/);
   });
 
+  it('puts devices in their room, on the wall face when wall-mounted', () => {
+    const living = plan.rooms.find((r) => r.label === 'Living Room')!.id;
+    const kitchen = plan.rooms.find((r) => r.label === 'Kitchen')!.id;
+    const light = plan.devices.find((d) => d.kind === 'light')!;
+    expect(light).toMatchObject({ roomId: living, variant: 'tube', entityId: null });
+    expect(light.mount).toBeUndefined(); // ceiling is the default, so it is not stored
+    expect(light.position.x).toBeCloseTo(150 * 0.025, 2);
+    expect(light.position.y).toBeCloseTo((400 - 200) * 0.025, 2);
+
+    const tv = plan.devices.find((d) => d.kind === 'tv')!;
+    const left = plan.walls.find((w) => w.id === tv.wallId)!;
+    expect(tv.roomId).toBe(living);
+    expect(tv.mount).toBeUndefined(); // wall is the TV default
+    // On the room-side face of the left wall: centreline x plus half the thickness.
+    expect(tv.position.x).toBeCloseTo((left.a.x + left.b.x) / 2 + left.thicknessM / 2, 3);
+    expect(tv.position.y).toBeCloseTo(5, 2);
+
+    const sw = plan.devices.find((d) => d.kind === 'switch')!;
+    const mid = plan.walls.find((w) => w.id === sw.wallId)!;
+    expect(mid.exterior).toBe(false);
+    expect(sw.roomId).toBe(kitchen);
+    expect(sw.position.x).toBeGreaterThan((mid.a.x + mid.b.x) / 2); // kitchen side
+  });
+
+  it('falls back to another mount, or drops a device, when no wall is near', () => {
+    const ac = plan.devices.find((d) => d.kind === 'ac')!;
+    expect(ac.mount).toBe('ceiling');
+    expect(ac.wallId).toBeUndefined();
+    const fan = plan.devices.find((d) => d.kind === 'fan')!;
+    expect(fan.mount).toBeUndefined();
+    expect(mapped.defaulted.join()).toMatch(
+      /ai-ac-1: mount \(no wall close enough, set to ceiling\)/,
+    );
+    expect(mapped.defaulted.join()).toMatch(/ai-fan-1: mount \(floor is not possible\)/);
+    expect(mapped.defaulted.join()).toMatch(/ai-switch-1: mount/);
+    expect(plan.devices.filter((d) => d.kind === 'switch')).toHaveLength(1);
+    expect(mapped.dropped.join()).toMatch(
+      /switch "switch symbol far from any wall": no wall close enough/,
+    );
+  });
+
+  it('gives a device drawn on the wall line the room its face looks into', () => {
+    const wall: Wall = {
+      id: 'w',
+      a: { x: 0, y: 0 },
+      b: { x: 4, y: 0 },
+      thicknessM: 0.2,
+      exterior: false,
+      source: 'ai',
+    };
+    const box = (y0: number, y1: number) => [
+      { x: 0.1, y: y0 },
+      { x: 3.9, y: y0 },
+      { x: 3.9, y: y1 },
+      { x: 0.1, y: y1 },
+    ];
+    const small = { id: 'small', label: 'Small', polygon: box(0.1, 3) };
+    const large = { id: 'large', label: 'Large', polygon: box(-6, -0.1) };
+    // Inside the wall thickness, slightly below the centreline: nearest centroid is the small
+    // room, but the switch hangs on the large room's face, so it belongs to the large room.
+    const out = placeDevice(
+      {
+        id: 's',
+        kind: 'switch',
+        at: { x: 2, y: -0.01 },
+        mount: 'wall',
+        variant: null,
+        label: 'switch',
+        confidence: 1,
+      },
+      [wall],
+      [small, large],
+    );
+    expect(out).toMatchObject({ roomId: 'large', wallId: 'w', position: { x: 2, y: -0.1 } });
+  });
+
+  it('drops devices when the draft has no rooms', () => {
+    const roomless = toPlanDoc({ ...res.plan, rooms: [] }, { floorId: 'f0', stairTarget: null });
+    expect(roomless.plan.devices).toEqual([]);
+    expect(roomless.dropped.join()).toMatch(/no room to put it in/);
+  });
+
+  it('reads answers from before devices were added', () => {
+    const old: Record<string, unknown> = { ...(fixture as Record<string, unknown>) };
+    delete old.devices;
+    expect(parseRaw(old)?.devices).toEqual([]);
+  });
+
   it('gives every item a unique id and a confidence', () => {
-    const ids = [...plan.walls, ...plan.openings, ...plan.rooms, ...plan.stairs].map((x) => x.id);
+    const ids = [
+      ...plan.walls,
+      ...plan.openings,
+      ...plan.rooms,
+      ...plan.stairs,
+      ...plan.devices,
+    ].map((x) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(mapped.confidence[id]).toBeGreaterThan(0);
   });
@@ -123,6 +222,7 @@ describe('prompt', () => {
     );
     expect(md).toContain(SYSTEM_PROMPT);
     expect(md).toContain(PASS1_TEMPLATE);
+    expect(md).toContain(PASS2_TEMPLATE);
     const schemaText = md.slice(md.indexOf('## Output schema'));
     const start = schemaText.indexOf('```json\n') + '```json\n'.length;
     const json = schemaText.slice(start, schemaText.indexOf('\n```', start));
