@@ -11,6 +11,7 @@ import type {
   PlanDoc,
   PlanOpening,
   PlanRoom,
+  PlanDevice,
   PlanStair,
   PlanWall,
   PostprocessResult,
@@ -109,6 +110,7 @@ export function rescale(raw: RawExtraction, origW: number, origH: number): RawEx
     scale_hints: raw.scale_hints.map(seg),
     rooms: raw.rooms.map((r) => ({ ...r, polygon: r.polygon.map(pt) })),
     stairs: raw.stairs.map((s) => ({ ...s, polygon: s.polygon.map(pt) })),
+    devices: raw.devices.map((d) => ({ ...d, x: d.x * sx, y: d.y * sy })),
   };
 }
 
@@ -447,7 +449,16 @@ export function toPlan(
     direction: s.direction,
     confidence: s.confidence,
   }));
-  return { version: 1, walls, openings: ops, rooms, stairs };
+  const devices: PlanDevice[] = raw.devices.map((d) => ({
+    id: d.id,
+    kind: d.kind,
+    at: P({ x: d.x, y: d.y }),
+    mount: d.mount,
+    variant: d.variant,
+    label: d.label,
+    confidence: d.confidence,
+  }));
+  return { version: 1, walls, openings: ops, rooms, stairs, devices };
 }
 
 /** Unit normal on the side the door leaf swings to, in plan (Y-up) coordinates. */

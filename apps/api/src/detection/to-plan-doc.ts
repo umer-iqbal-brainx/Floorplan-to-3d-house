@@ -8,9 +8,16 @@
  *   - Opening hinge / swing are required even for windows; Claude returns null there.
  *   - Stair treads come from the run length when Claude could not count them.
  *   - Stair target floor and direction follow the editor's rule (next floor up, else down).
+ *   - Devices: room is the AI room the device sits in (else the nearest one). A wall-mounted
+ *     device moves onto the face of its nearest wall, on its own side; with no wall close by it
+ *     falls back to the kind's other mount, or is dropped (switches only go on walls).
  */
 import {
+  DEVICE_MOUNTS,
   PLAN_DOC_VERSION,
+  storedMount,
+  type Device,
+  type DeviceMount,
   type Opening,
   type OpeningKind,
   type PlanDoc,
@@ -18,7 +25,7 @@ import {
   type Stair,
   type Wall,
 } from '@floorplan/plan-schema';
-import type { PlanDoc as AiPlan } from './types.js';
+import type { PlanDoc as AiPlan, PlanDevice, Vec2 } from './types.js';
 
 export interface FloorTarget {
   id: string;
@@ -53,6 +60,8 @@ const OPENING_SIZE: Record<OpeningKind, { heightM: number; sillM: number }> = {
   window: { heightM: 1.2, sillM: 0.9 },
 };
 const TREAD_DEPTH_M = 0.28;
+/** A wall-mounted device further than this from every wall face is not on a wall. */
+const WALL_REACH_M = 0.5;
 /** Plan coordinates are stored to the millimetre, like the editor does. */
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 const pt = (p: { x: number; y: number }) => ({ x: mm(p.x), y: mm(p.y) });
@@ -166,10 +175,143 @@ export function toPlanDoc(p: AiPlan, opts: MapOptions): MappedPlan {
     });
   }
 
+  const devices: Device[] = [];
+  for (const d of p.devices) {
+    const out = placeDevice(d, walls, rooms);
+    if (typeof out === 'string') {
+      dropped.push(`${d.kind} "${d.label}": ${out}`);
+      continue;
+    }
+    const id = nextId(d.kind);
+    confidence[id] = d.confidence;
+    if (out.mountNote) defaulted.push(`${id}: ${out.mountNote}`);
+    const mount = storedMount(d.kind, out.mount);
+    devices.push({
+      id,
+      kind: d.kind,
+      position: pt(out.position),
+      roomId: out.roomId,
+      entityId: null,
+      ...(mount ? { mount } : {}),
+      ...(out.wallId ? { wallId: out.wallId } : {}),
+      ...(d.kind === 'light' && d.variant === 'tube' ? { variant: 'tube' as const } : {}),
+    });
+  }
+
   return {
-    plan: { version: PLAN_DOC_VERSION, walls, openings, stairs, rooms, devices: [] },
+    plan: { version: PLAN_DOC_VERSION, walls, openings, stairs, rooms, devices },
     confidence,
     defaulted,
     dropped,
+  };
+}
+
+interface Placed {
+  position: Vec2;
+  roomId: string;
+  mount: DeviceMount | undefined;
+  wallId?: string;
+  /** Set when the mount differs from what Claude read. */
+  mountNote?: string;
+}
+
+/** Room, mount and wall for one device, or the reason it is left out. */
+export function placeDevice(d: PlanDevice, walls: Wall[], rooms: Room[]): Placed | string {
+  const room = roomAt(d.at, rooms);
+  if (!room) return 'no room to put it in';
+
+  const allowed = DEVICE_MOUNTS[d.kind];
+  if (allowed.length === 0) return { position: d.at, roomId: room.id, mount: undefined };
+  let mount: DeviceMount = d.mount && allowed.includes(d.mount) ? d.mount : allowed[0]!;
+  let mountNote = d.mount && d.mount !== mount ? `mount (${d.mount} is not possible)` : undefined;
+  if (!d.mount) mountNote = 'mount';
+
+  if (mount === 'wall') {
+    const face = nearestWallFace(d.at, walls, room);
+    if (face) {
+      // A device drawn on the wall line is in no room by itself; the room is the one its face
+      // looks into, so room and side always agree.
+      const faced = roomAt(face.probe, rooms) ?? room;
+      return { position: face.position, roomId: faced.id, mount, wallId: face.wallId, mountNote };
+    }
+    const other = allowed.find((m) => m !== 'wall');
+    if (!other) return 'no wall close enough to hang it on';
+    mount = other;
+    mountNote = `mount (no wall close enough, set to ${other})`;
+  }
+  return { position: d.at, roomId: room.id, mount, mountNote };
+}
+
+/** The room a point is in, else the room whose centroid is nearest. */
+function roomAt(p: Vec2, rooms: Room[]): Room | undefined {
+  return (
+    rooms.find((r) => insidePolygon(p, r.polygon)) ??
+    rooms.reduce<{ r: Room; dist: number } | null>((best, r) => {
+      const c = centroid(r.polygon);
+      const dist = Math.hypot(c.x - p.x, c.y - p.y);
+      return best && best.dist <= dist ? best : { r, dist };
+    }, null)?.r
+  );
+}
+
+/** How far past the wall face to look for the room the device faces. */
+const PROBE_M = 0.05;
+
+/**
+ * The point on the nearest wall's face, on the device's side, if that wall is close enough.
+ * `probe` is a point just in front of that face, inside the room the device faces.
+ */
+function nearestWallFace(
+  p: Vec2,
+  walls: Wall[],
+  room: Room,
+): { wallId: string; position: Vec2; probe: Vec2 } | null {
+  let best: { wallId: string; position: Vec2; probe: Vec2; gap: number } | null = null;
+  for (const w of walls) {
+    const dx = w.b.x - w.a.x;
+    const dy = w.b.y - w.a.y;
+    const L = Math.hypot(dx, dy);
+    if (L === 0) continue;
+    const ux = dx / L;
+    const uy = dy / L;
+    const along = (p.x - w.a.x) * ux + (p.y - w.a.y) * uy;
+    // Keep a device a little in from the wall ends, so it does not sit in a corner joint.
+    const inset = Math.min(w.thicknessM, L / 2);
+    const s = Math.min(L - inset, Math.max(inset, along));
+    const base = { x: w.a.x + ux * s, y: w.a.y + uy * s };
+    let side = (p.x - base.x) * -uy + (p.y - base.y) * ux;
+    if (Math.abs(side) < 1e-6) {
+      const c = centroid(room.polygon);
+      side = (c.x - base.x) * -uy + (c.y - base.y) * ux;
+    }
+    const sign = side >= 0 ? 1 : -1;
+    const half = w.thicknessM / 2;
+    const position = { x: base.x - uy * half * sign, y: base.y + ux * half * sign };
+    const out = half + PROBE_M;
+    const probe = { x: base.x - uy * out * sign, y: base.y + ux * out * sign };
+    const gap = Math.hypot(p.x - position.x, p.y - position.y);
+    if (gap <= WALL_REACH_M && (!best || gap < best.gap))
+      best = { wallId: w.id, position, probe, gap };
+  }
+  return best && { wallId: best.wallId, position: best.position, probe: best.probe };
+}
+
+function insidePolygon(p: Vec2, poly: readonly Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function centroid(poly: readonly Vec2[]): Vec2 {
+  const n = poly.length;
+  return {
+    x: poly.reduce((s, q) => s + q.x, 0) / n,
+    y: poly.reduce((s, q) => s + q.y, 0) / n,
   };
 }

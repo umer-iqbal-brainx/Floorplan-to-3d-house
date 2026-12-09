@@ -11,6 +11,7 @@ import type {
   BetaContentBlockParam,
   BetaMessage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { costUsd } from './cost.js';
 import type { SentMediaType } from './image.js';
 
@@ -189,30 +190,59 @@ function apiError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
 
+/** The bridge stops a request after at most 30 minutes (see its /guide). */
+export const BRIDGE_MAX_TIMEOUT_MS = 1_800_000;
+
+/** Turns a bridge error reply into a short message for the user (never includes the secret). */
+export function bridgeError(status: number, message: string | undefined): ExtractionError {
+  const detail = message ? `: ${message.slice(0, 200)}` : '';
+  if (status === 401)
+    return new ExtractionError(
+      'claude-bridge refused the request (401). Set CLAUDE_BRIDGE_SECRET to the bridge secret.',
+      'auth',
+    );
+  if (status === 403)
+    return new ExtractionError(
+      'claude-bridge only accepts requests from this computer (403). Call it at 127.0.0.1, or turn on Share on network in the bridge and set CLAUDE_BRIDGE_SECRET.',
+      'upstream',
+    );
+  if (status === 504) return new ExtractionError('Claude did not answer in time.', 'timeout');
+  return new ExtractionError(`claude-bridge failed (HTTP ${status})${detail}.`, 'upstream');
+}
+
 /**
  * Local claude-bridge (`POST /api/chat`), the backend Spike C used. Model alias `opus`; no
  * refusal fallback (the bridge does not say which model answered), no token usage.
  */
 export class BridgeClaudeClient implements ClaudeClient {
   readonly backend = 'bridge' as const;
+  private readonly timeoutMs: number;
+  /** Node's fetch gives up after 300 s without response headers; a high-effort read can take longer. */
+  private readonly agent: Agent;
 
   constructor(
     private readonly baseUrl: string,
     private readonly secret: string | null,
-    private readonly timeoutMs: number,
-  ) {}
+    timeoutMs: number,
+  ) {
+    this.timeoutMs = Math.min(timeoutMs, BRIDGE_MAX_TIMEOUT_MS);
+    const wait = this.timeoutMs + 60_000;
+    this.agent = new Agent({ headersTimeout: wait, bodyTimeout: wait });
+  }
 
   async call(req: ClaudeRequest): Promise<ClaudeReply> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.secret) headers['x-bridge-secret'] = this.secret;
-    const signals = [AbortSignal.timeout(this.timeoutMs)];
+    // A little longer than the bridge's own limit, so its 504 arrives before we give up.
+    const signals = [AbortSignal.timeout(this.timeoutMs + 30_000)];
     if (req.signal) signals.push(req.signal);
     const t0 = Date.now();
-    let res: Response;
+    let res: Awaited<ReturnType<typeof undiciFetch>>;
     try {
-      res = await fetch(new URL('/api/chat', this.baseUrl), {
+      res = await undiciFetch(new URL('/api/chat', this.baseUrl), {
         method: 'POST',
         headers,
+        dispatcher: this.agent,
         signal: AbortSignal.any(signals),
         body: JSON.stringify({
           prompt: req.text,
@@ -236,9 +266,9 @@ export class BridgeClaudeClient implements ClaudeClient {
       throw new ExtractionError('Could not reach claude-bridge. Is it running?', 'upstream');
     }
     const latencyMs = Date.now() - t0;
-    const body = (await res.json().catch(() => ({}))) as { json?: unknown };
+    const body = (await res.json().catch(() => ({}))) as { json?: unknown; error?: unknown };
     if (!res.ok)
-      throw new ExtractionError(`claude-bridge failed (HTTP ${res.status}).`, 'upstream');
+      throw bridgeError(res.status, typeof body.error === 'string' ? body.error : undefined);
     if (body.json === undefined || body.json === null) {
       throw new ExtractionError('claude-bridge returned no JSON answer.', 'bad_answer');
     }

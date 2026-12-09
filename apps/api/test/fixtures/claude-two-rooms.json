@@ -1,5 +1,8 @@
 {
-  "image": { "width": 500, "height": 400 },
+  "image": {
+    "width": 500,
+    "height": 400
+  },
   "units": "metric",
   "stated_scale": null,
   "walls": [
@@ -136,8 +139,77 @@
       "confidence": 0.6
     }
   ],
+  "devices": [
+    {
+      "id": "d1",
+      "kind": "light",
+      "x": 150,
+      "y": 200,
+      "mount": "ceiling",
+      "variant": "tube",
+      "label": "ceiling tube light symbol",
+      "confidence": 0.8
+    },
+    {
+      "id": "d2",
+      "kind": "tv",
+      "x": 60,
+      "y": 200,
+      "mount": "wall",
+      "variant": null,
+      "label": "TV on the left wall",
+      "confidence": 0.8
+    },
+    {
+      "id": "d3",
+      "kind": "switch",
+      "x": 256,
+      "y": 120,
+      "mount": null,
+      "variant": null,
+      "label": "switch symbol by the middle wall",
+      "confidence": 0.8
+    },
+    {
+      "id": "d4",
+      "kind": "ac",
+      "x": 350,
+      "y": 200,
+      "mount": "wall",
+      "variant": null,
+      "label": "AC label in the middle of the kitchen",
+      "confidence": 0.8
+    },
+    {
+      "id": "d5",
+      "kind": "switch",
+      "x": 150,
+      "y": 280,
+      "mount": "wall",
+      "variant": null,
+      "label": "switch symbol far from any wall",
+      "confidence": 0.8
+    },
+    {
+      "id": "d6",
+      "kind": "fan",
+      "x": 350,
+      "y": 120,
+      "mount": "floor",
+      "variant": null,
+      "label": "fan symbol",
+      "confidence": 0.8
+    }
+  ],
   "scale_hints": [
-    { "source_text": "10.00", "x1": 50, "y1": 30, "x2": 450, "y2": 30, "length_m": 10 }
+    {
+      "source_text": "10.00",
+      "x1": 50,
+      "y1": 30,
+      "x2": 450,
+      "y2": 30,
+      "length_m": 10
+    }
   ],
   "warnings": ["Kitchen counter hides part of a wall."]
 }
