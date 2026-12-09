@@ -316,7 +316,7 @@ export class DetectionService implements OnModuleDestroy {
       `AI read floor ${floorId} done: calls=${job.calls.length} in=${sum('inputTokens') ?? 'unknown'} ` +
         `out=${sum('outputTokens') ?? 'unknown'} cost_usd=${job.totalCostUsd?.toFixed(4) ?? 'unknown'} ` +
         `walls=${d.plan.walls.length} openings=${d.plan.openings.length} rooms=${d.plan.rooms.length} ` +
-        `stairs=${d.plan.stairs.length} scale=${d.scaleSource}`,
+        `stairs=${d.plan.stairs.length} devices=${d.plan.devices.length} scale=${d.scaleSource}`,
     );
   }
 

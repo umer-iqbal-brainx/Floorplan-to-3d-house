@@ -60,6 +60,27 @@ describe('AI panel text', () => {
 
   it('summarises a draft', () => {
     expect(draftSummary(aiPlan)).toBe('4 walls, 1 door, 1 room');
+    const withDevices: PlanDoc = {
+      ...aiPlan,
+      devices: [
+        {
+          id: 'ai-light-1',
+          kind: 'light',
+          position: { x: 2, y: 1.5 },
+          roomId: 'ai-room-1',
+          entityId: null,
+        },
+        {
+          id: 'ai-tv-1',
+          kind: 'tv',
+          position: { x: 2, y: 0.05 },
+          roomId: 'ai-room-1',
+          entityId: null,
+          wallId: 'ai-wall-1',
+        },
+      ],
+    };
+    expect(draftSummary(withDevices)).toBe('4 walls, 1 door, 1 room, 2 devices');
   });
 
   it('explains where the scale came from', () => {

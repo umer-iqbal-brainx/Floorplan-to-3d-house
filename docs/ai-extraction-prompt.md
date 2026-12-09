@@ -11,7 +11,7 @@
 - **Image:** MinIO keeps the original upload. The API makes a resized copy for Claude (long edge capped, aspect kept) and passes that copy's exact `width`/`height` in the prompt. Claude's coordinates are therefore in resized-pixel space: post-processing multiplies them by `original / resized`, and any `metres_per_pixel` sent in the prompt is converted to resized-pixel units first.
 - **Two passes:**
   1. **Extract:** plan image + prompt below → JSON.
-  2. **Review (optional, on by default):** our code draws the extracted walls/openings in red over the plan and sends that overlay back with the JSON, asking for corrections only. This catches missed and misplaced walls cheaply.
+  2. **Review (optional, on by default):** our code draws the extracted walls (red), openings (blue) and devices (green dots) over the plan and sends that overlay back with the JSON, asking for corrections only. This catches missed and misplaced walls cheaply.
 - **Post-processing in code (not by Claude), in this order:**
   1. Rescale coordinates from resized to original pixels.
   2. Merge endpoints closer than ~8 px, snap near-orthogonal walls to 0°/90° only when the snap moves an end by no more than that tolerance (real plans have slightly slanted walls that must stay slanted), drop zero-length walls.
@@ -74,6 +74,26 @@ Stairs
 - polygon around the stair, number of treads if countable, and direction "up" or "down"
   if an arrow or label shows it.
 
+Devices
+- Only smart-home devices of the kinds below, and only when the plan draws them as a
+  symbol, lists them in a legend, or labels them:
+  - light: ceiling or wall light symbols (a circle with a cross, downlights, "L").
+    variant "tube" for fluorescent or LED tube symbols, otherwise "bulb".
+  - fan: ceiling fan symbols.
+  - ac: air conditioner units, wall split units or ceiling cassettes ("AC", "A/C").
+  - tv: a TV drawn on a wall or on a TV unit, or labelled "TV".
+  - switch: light switch symbols on walls.
+  - sensor: smoke, motion or other sensor symbols.
+  - cover: motorised blinds, curtains or shutters marked at a window.
+- Do not report anything else: no refrigerators, ovens, stoves, washing machines or other
+  appliances, and no toilets, showers, sinks, bathtubs or furniture.
+- Never add a device only because a room usually has one (no light per room by default).
+- x, y: the centre of the symbol or label, in pixels.
+- mount: "ceiling", "wall" or "floor" when the drawing shows it (a TV on a stand is
+  "floor"; a TV, switch or AC unit drawn against a wall is "wall"), else null.
+- variant: "bulb" or "tube" for lights, null for other kinds.
+- label: what you saw, e.g. "ceiling light symbol" or "TV label".
+
 Scale hints
 - Any printed measurement you can tie to a line on the plan: an overall dimension line,
   a room size, or a scale bar. Give the two end points in pixels and the real length in
@@ -81,7 +101,7 @@ Scale hints
 - If the plan states a scale such as "1:100", put it in stated_scale.
 
 Quality
-- confidence for every wall, opening, room and stair: 0.0 to 1.0.
+- confidence for every wall, opening, room, stair and device: 0.0 to 1.0.
 - Prefer fewer, correct items over many guessed ones.
 ```
 
@@ -93,7 +113,7 @@ Image size: {{width}} x {{height}} px
 Known scale: {{metres_per_pixel or "unknown"}}
 Plan type: {{plan_type: "architect drawing" | "real-estate listing image"}}
 
-Extract the walls, openings, rooms, stairs and scale hints from this floor plan.
+Extract the walls, openings, rooms, stairs, devices and scale hints from this floor plan.
 ```
 
 Image block first, then this text.
@@ -104,13 +124,16 @@ Image block first, then this text.
 Image size: {{width}} x {{height}} px
 
 The first image is the original plan. The second image is the same plan with your
-extracted walls drawn in red and openings in blue. Your previous JSON is below.
+extracted walls drawn in red, openings in blue and devices as green dots. Your previous
+JSON is below.
 
 Compare them. Return the full corrected JSON in the same schema:
 - add walls that are missing,
 - remove red lines that are not walls,
 - move endpoints that are off the drawn wall centre,
-- fix openings that are on the wrong wall or the wrong size.
+- fix openings that are on the wrong wall or the wrong size,
+- add missing devices, remove green dots that are not devices, and move dots that are
+  off the centre of their symbol.
 If nothing needs changing, return the JSON unchanged.
 
 {{previous_json}}
@@ -122,7 +145,7 @@ If nothing needs changing, return the JSON unchanged.
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["image", "walls", "openings", "rooms", "stairs", "scale_hints", "stated_scale", "units", "warnings"],
+  "required": ["image", "walls", "openings", "rooms", "stairs", "devices", "scale_hints", "stated_scale", "units", "warnings"],
   "properties": {
     "image": {
       "type": "object", "additionalProperties": false,
@@ -195,6 +218,22 @@ If nothing needs changing, return the JSON unchanged.
           },
           "treads": { "type": ["integer", "null"] },
           "direction": { "type": ["string", "null"], "enum": ["up", "down", null] },
+          "confidence": { "type": "number" }
+        }
+      }
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "kind", "x", "y", "mount", "variant", "label", "confidence"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["light", "fan", "ac", "tv", "switch", "sensor", "cover"] },
+          "x": { "type": "integer" }, "y": { "type": "integer" },
+          "mount": { "type": ["string", "null"], "enum": ["ceiling", "wall", "floor", null] },
+          "variant": { "type": ["string", "null"], "enum": ["bulb", "tube", null] },
+          "label": { "type": "string" },
           "confidence": { "type": "number" }
         }
       }

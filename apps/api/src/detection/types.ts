@@ -56,6 +56,20 @@ export interface RawScaleHint {
   y2: number;
   length_m: number;
 }
+/** Device kinds Claude may report: the app's device list without `door` (that needs an opening). */
+export type RawDeviceKind = 'light' | 'fan' | 'ac' | 'tv' | 'switch' | 'sensor' | 'cover';
+export interface RawDevice {
+  id: string;
+  kind: RawDeviceKind;
+  /** Centre of the symbol or label. */
+  x: number;
+  y: number;
+  mount: 'ceiling' | 'wall' | 'floor' | null;
+  variant: 'bulb' | 'tube' | null;
+  /** What was seen, e.g. "ceiling light symbol" or "TV". */
+  label: string;
+  confidence: number;
+}
 export interface RawExtraction {
   image: { width: number; height: number };
   units: 'metric' | 'imperial' | 'unknown';
@@ -64,6 +78,7 @@ export interface RawExtraction {
   openings: RawOpening[];
   rooms: RawRoom[];
   stairs: RawStair[];
+  devices: RawDevice[];
   scale_hints: RawScaleHint[];
   warnings: string[];
 }
@@ -115,12 +130,22 @@ export interface PlanStair {
   direction: 'up' | 'down' | null;
   confidence: number;
 }
+export interface PlanDevice {
+  id: string;
+  kind: RawDeviceKind;
+  at: Vec2;
+  mount: RawDevice['mount'];
+  variant: RawDevice['variant'];
+  label: string;
+  confidence: number;
+}
 export interface PlanDoc {
   version: 1;
   walls: PlanWall[];
   openings: PlanOpening[];
   rooms: PlanRoom[];
   stairs: PlanStair[];
+  devices: PlanDevice[];
 }
 
 export interface PostprocessResult {

@@ -13,7 +13,7 @@ export function hasWork(plan: PlanDoc): boolean {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** "7 walls, 2 doors, 1 window, 2 rooms, 1 stair" (zero counts left out, walls always shown). */
+/** "7 walls, 2 doors, 1 window, 2 rooms, 1 stair, 3 devices" (zero counts left out, walls always shown). */
 export function draftSummary(plan: PlanDoc): string {
   const doors = plan.openings.filter((o) => o.kind !== 'window').length;
   const windows = plan.openings.length - doors;
@@ -22,6 +22,7 @@ export function draftSummary(plan: PlanDoc): string {
   if (windows) parts.push(count(windows, 'window', 'windows'));
   if (plan.rooms.length) parts.push(count(plan.rooms.length, 'room', 'rooms'));
   if (plan.stairs.length) parts.push(count(plan.stairs.length, 'stair', 'stairs'));
+  if (plan.devices.length) parts.push(count(plan.devices.length, 'device', 'devices'));
   return parts.join(', ');
 }
 
