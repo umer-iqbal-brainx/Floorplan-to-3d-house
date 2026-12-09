@@ -3,7 +3,11 @@
  * committed change through `onChange`. Mounted by the app shell; remount (React `key`) to reload.
  */
 import type { Floor, PlanDoc, Point } from '@floorplan/plan-schema';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { PANEL, clampSize } from '../layout/layoutState';
+import { useLayout } from '../layout/layoutStore';
+import { FoldButton, Rail, Splitter } from '../layout/Splitter';
 import { EditorCanvas } from './EditorCanvas';
 import './editor.css';
 import { useEditorKeys } from './keys';
@@ -30,6 +34,8 @@ export interface PlanEditorProps {
   linkedElsewhere?: ReadonlySet<string>;
   /** Called after every committed edit with the full plan, current scale and offset. */
   onChange(plan: PlanDoc, scale?: Scale, offset?: Vec2): void;
+  /** The editor is folded away: it stays mounted (undo history, view) but takes no shortcuts. */
+  hidden?: boolean;
   /**
    * Replace the plan and scale from outside (AI draft), as one undo step. Applied once per `seq`;
    * ignored if it is for another floor.
@@ -46,6 +52,9 @@ export interface PlanCommand {
   mPerPx: number;
 }
 
+/** Narrowest the drawing area gets when the properties panel widens. */
+const MIN_CANVAS_PX = 160; // .pe-canvas min-width in editor.css
+
 const NONE: ReadonlySet<string> = new Set();
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -60,6 +69,7 @@ function PlanEditorInner({
   floors,
   linkedElsewhere = NONE,
   onChange,
+  hidden = false,
   command,
   highlightAi = false,
 }: PlanEditorProps) {
@@ -113,11 +123,16 @@ function PlanEditorInner({
     const el = box.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
-      if (e)
-        setSize({
-          width: Math.floor(e.contentRect.width),
-          height: Math.floor(e.contentRect.height),
-        });
+      if (!e) return;
+      const next = {
+        width: Math.floor(e.contentRect.width),
+        height: Math.floor(e.contentRect.height),
+      };
+      // Resize the stage before the browser paints, so a dragged splitter never shows the stage
+      // at its old size (Konva redraws synchronously when its size changes).
+      flushSync(() =>
+        setSize((s) => (s.width === next.width && s.height === next.height ? s : next)),
+      );
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -187,12 +202,25 @@ function PlanEditorInner({
   );
 
   const root = useRef<HTMLDivElement>(null);
-  const panKey = useEditorKeys(state, dispatch, fit, root);
+  const panKey = useEditorKeys(state, dispatch, fit, root, !hidden);
+
+  // Properties panel: width and folded state are part of the saved page layout.
+  const [layout, setLayout] = useLayout();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
+  const panelFolded = layout.panelCollapsed;
+  const togglePanel = () => setLayout((l) => ({ ...l, panelCollapsed: !l.panelCollapsed }));
+  const panelMax = () =>
+    Math.max(PANEL.min, Math.min(PANEL.max, (bodyRef.current?.clientWidth ?? 0) - MIN_CANVAS_PX));
 
   return (
     <div className="pe-root" ref={root}>
       <Toolbar state={state} dispatch={dispatch} fit={fit} />
-      <div className="pe-body">
+      <div
+        className="pe-body"
+        ref={bodyRef}
+        style={{ '--pe-panel-w': `${layout.panel}px` } as CSSProperties}
+      >
         <div className="pe-canvas" ref={box}>
           {view && size.width > 0 && (
             <EditorCanvas
@@ -212,14 +240,48 @@ function PlanEditorInner({
             <div className="pe-banner">Could not load the plan image.</div>
           )}
         </div>
-        <PropertiesPanel
-          state={state}
-          dispatch={dispatch}
-          floors={floorRefs}
-          floorId={floor.id}
-          hasUnderlay={!!underlay}
-          linkedElsewhere={linkedElsewhere}
+        <Splitter
+          label="Resize the properties panel"
+          controls="pe-side"
+          grows="left"
+          value={layout.panel}
+          min={PANEL.min}
+          max={PANEL.max}
+          valueText={`Properties panel ${layout.panel} pixels wide`}
+          collapsed={panelFolded}
+          step={PANEL.step}
+          measure={() => ({
+            size: sideRef.current?.offsetWidth ?? layout.panel,
+            min: PANEL.min,
+            max: panelMax(),
+          })}
+          onPreview={(px) => bodyRef.current?.style.setProperty('--pe-panel-w', `${px}px`)}
+          onCommit={(px) => setLayout((l) => ({ ...l, panel: clampSize(PANEL, px) }))}
+          onToggle={togglePanel}
+          onReset={() => setLayout((l) => ({ ...l, panel: PANEL.initial, panelCollapsed: false }))}
         />
+        {panelFolded ? (
+          <Rail label="Properties" point="left" controls="pe-side" onClick={togglePanel} />
+        ) : null}
+        <div className="pe-side" id="pe-side" ref={sideRef} hidden={panelFolded}>
+          <div className="pe-side-fold">
+            <FoldButton
+              label="Hide the properties panel"
+              point="right"
+              expanded
+              controls="pe-side"
+              onClick={togglePanel}
+            />
+          </div>
+          <PropertiesPanel
+            state={state}
+            dispatch={dispatch}
+            floors={floorRefs}
+            floorId={floor.id}
+            hasUnderlay={!!underlay}
+            linkedElsewhere={linkedElsewhere}
+          />
+        </div>
       </div>
       <StatusBar state={state} zoom={view?.zoom ?? null} />
     </div>

@@ -1,10 +1,20 @@
 import type { PlanDoc, Project, Roof, Scale, Vec2 } from '@floorplan/plan-schema';
-import { type DragEvent, useCallback, useMemo, useState } from 'react';
+import { type CSSProperties, type DragEvent, useCallback, useMemo, useRef, useState } from 'react';
 import { AiReadPanel } from '../ai/AiReadPanel';
 import { PlanEditor, type PlanCommand } from '../editor';
 import { ExportPanel } from '../export/ExportPanel';
 import { PushPanel } from '../ha';
 import { prepareUpload } from '../upload/prepareUpload';
+import {
+  clampSize,
+  clampSplit,
+  SIDEBAR,
+  SPLIT,
+  splitBounds,
+  toggleMain,
+} from '../layout/layoutState';
+import { useLayout } from '../layout/layoutStore';
+import { FoldButton, Rail, Splitter } from '../layout/Splitter';
 import { HouseViewer } from '../viewer';
 import { SectionStack } from './SectionStack';
 import { useProject } from './useProject';
@@ -102,6 +112,13 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
     message: null,
   });
 
+  const [layout, setLayout] = useLayout();
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const panesRef = useRef<HTMLDivElement>(null);
+  const planRef = useRef<HTMLElement>(null);
+  const modelRef = useRef<HTMLElement>(null);
+
   const project = p.project;
   const floors = project?.floors ?? [];
   const active = floors.find((f) => f.id === activeId) ?? floors[0];
@@ -181,10 +198,45 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
   const viewerProject = live ? project : snapshot;
 
+  const sidebarFolded = layout.sidebarCollapsed;
+  const toggleSidebar = () => setLayout((l) => ({ ...l, sidebarCollapsed: !l.sidebarCollapsed }));
+  const folded = layout.mainCollapsed;
+  const togglePlan = () => setLayout((l) => toggleMain(l, 'plan'));
+  const toggleModel = () => setLayout((l) => toggleMain(l, 'model'));
+  // Width the plan and 3D panes share (both panes, splitter excluded).
+  const mainWidth = () =>
+    (planRef.current?.offsetWidth ?? 0) + (modelRef.current?.offsetWidth ?? 0);
+  const planShare = Math.round(layout.split * 100);
+
   return (
-    <div className="workspace">
-      <aside className="sidebar" aria-label="Project settings">
-        <div className="sidebar-section">
+    <div
+      className="workspace"
+      ref={workspaceRef}
+      style={{ '--ws-sidebar': `${layout.sidebar}px` } as CSSProperties}
+    >
+      {sidebarFolded ? (
+        <Rail
+          label="Project settings"
+          point="right"
+          controls="project-sidebar"
+          onClick={toggleSidebar}
+        />
+      ) : null}
+      <aside
+        className="sidebar"
+        id="project-sidebar"
+        ref={sidebarRef}
+        aria-label="Project settings"
+        hidden={sidebarFolded}
+      >
+        <div className="sidebar-section sidebar-head">
+          <FoldButton
+            label="Hide project settings"
+            point="left"
+            expanded
+            controls="project-sidebar"
+            onClick={toggleSidebar}
+          />
           <TextField
             className="project-title"
             label="Project name"
@@ -348,6 +400,28 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         <ExportPanel project={project} flushSaves={p.flushSaves} />
         <PushPanel project={project} />
       </aside>
+      <Splitter
+        label="Resize project settings"
+        controls="project-sidebar"
+        grows="right"
+        value={layout.sidebar}
+        min={SIDEBAR.min}
+        max={SIDEBAR.max}
+        valueText={`Project settings ${layout.sidebar} pixels wide`}
+        collapsed={sidebarFolded}
+        step={SIDEBAR.step}
+        measure={() => ({
+          size: sidebarRef.current?.offsetWidth ?? layout.sidebar,
+          min: SIDEBAR.min,
+          max: SIDEBAR.max,
+        })}
+        onPreview={(px) => workspaceRef.current?.style.setProperty('--ws-sidebar', `${px}px`)}
+        onCommit={(px) => setLayout((l) => ({ ...l, sidebar: clampSize(SIDEBAR, px) }))}
+        onToggle={toggleSidebar}
+        onReset={() =>
+          setLayout((l) => ({ ...l, sidebar: SIDEBAR.initial, sidebarCollapsed: false }))
+        }
+      />
 
       <div className="main">
         {p.saveProblem ? (
@@ -371,9 +445,35 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
         ) : null}
 
-        <div className="panes">
-          <section className="pane" aria-labelledby="plan-heading">
+        <div
+          className="panes"
+          ref={panesRef}
+          data-folded={folded}
+          style={{ '--plan-share': layout.split } as CSSProperties}
+        >
+          {folded === 'plan' ? (
+            <Rail
+              label={`Plan: ${active.name}`}
+              point="right"
+              controls="plan-pane"
+              onClick={togglePlan}
+            />
+          ) : null}
+          <section
+            className="pane pane-plan"
+            id="plan-pane"
+            ref={planRef}
+            aria-labelledby="plan-heading"
+            hidden={folded === 'plan'}
+          >
             <div className="pane-toolbar">
+              <FoldButton
+                label="Hide the plan"
+                point="left"
+                expanded
+                controls="plan-pane"
+                onClick={togglePlan}
+              />
               <h2 id="plan-heading">Plan: {active.name}</h2>
               {underlay ? <span className="muted">{underlay.name} shown faded below</span> : null}
             </div>
@@ -386,12 +486,62 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                 floors={floors.map((f) => ({ id: f.id, name: f.name, index: f.index }))}
                 linkedElsewhere={linkedElsewhere}
                 onChange={onEditorChange}
+                hidden={folded === 'plan'}
                 command={planCommand}
                 highlightAi={aiReview}
               />
             </div>
           </section>
-          <section className="pane" aria-labelledby="model-heading">
+          <Splitter
+            label="Resize the plan and the 3D model"
+            controls="plan-pane"
+            grows="right"
+            value={folded === 'plan' ? 0 : folded === 'model' ? 100 : planShare}
+            min={0}
+            max={100}
+            valueText={
+              folded === 'none'
+                ? `Plan ${planShare} percent, 3D model ${100 - planShare} percent`
+                : folded === 'plan'
+                  ? 'Plan hidden'
+                  : '3D model hidden'
+            }
+            collapsed={folded !== 'none'}
+            step={() => SPLIT.step * mainWidth()}
+            measure={() => {
+              const w = mainWidth();
+              const b = splitBounds(w);
+              return { size: planRef.current?.offsetWidth ?? 0, min: b.min * w, max: b.max * w };
+            }}
+            onPreview={(px) => {
+              const w = mainWidth();
+              if (w > 0) panesRef.current?.style.setProperty('--plan-share', String(px / w));
+            }}
+            onCommit={(px) => {
+              const w = mainWidth();
+              if (w > 0) setLayout((l) => ({ ...l, split: clampSplit(px / w, w) }));
+            }}
+            onToggle={() =>
+              setLayout((l) =>
+                l.mainCollapsed === 'none'
+                  ? toggleMain(l, 'plan')
+                  : { ...l, mainCollapsed: 'none' },
+              )
+            }
+            onReset={() =>
+              setLayout((l) => ({ ...l, split: SPLIT.initial, mainCollapsed: 'none' }))
+            }
+          />
+          {folded === 'model' ? (
+            <Rail label="3D model" point="left" controls="model-pane" onClick={toggleModel} />
+          ) : null}
+          <section
+            className="pane pane-model"
+            id="model-pane"
+            ref={modelRef}
+            aria-labelledby="model-heading"
+            hidden={folded === 'model'}
+          >
             <div className="pane-toolbar">
               <h2 id="model-heading">3D model</h2>
               <div className="segmented" role="group" aria-label="Floors shown">
@@ -423,9 +573,16 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                   Generate 3D
                 </button>
               )}
+              <FoldButton
+                label="Hide the 3D model"
+                point="right"
+                expanded
+                controls="model-pane"
+                onClick={toggleModel}
+              />
             </div>
             <div className="pane-body">
-              {viewerProject ? (
+              {folded === 'model' ? null : viewerProject ? (
                 <HouseViewer
                   project={viewerProject}
                   mode={viewAll ? 'all' : { floorId: active.id }}
