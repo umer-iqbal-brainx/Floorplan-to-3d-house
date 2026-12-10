@@ -8,16 +8,27 @@ import {
   type DeviceKind,
   type DeviceMount,
   type LightVariant,
+  type OpenAreaKind,
   type OpeningKind,
   type PlanDoc,
   type Point,
   type Stair,
 } from '@floorplan/plan-schema';
 import {
+  addArea,
+  deleteArea,
+  isOpenArea,
+  makeArea,
+  moveAreaVertex,
+  setAreaCovered,
+  setAreaKind,
+} from './areas';
+import {
   deleteDevices,
   deviceNear,
   moveDevice,
   placeDevice,
+  roomAt,
   setDeviceEntity,
   setDeviceEntities,
   moveDeviceEntity,
@@ -25,7 +36,7 @@ import {
   setDeviceVariant,
   syncDevices,
 } from './devices';
-import { dist, pointInPolygon, round } from './geom';
+import { dist, round } from './geom';
 import { canRedo, canUndo, initHistory, push, redo, undo, type History } from './history';
 import {
   addOpening,
@@ -74,7 +85,16 @@ export interface EditorDoc {
 }
 
 export type Tool =
-  'select' | 'wall' | 'door' | 'window' | 'stair' | 'stairPoly' | 'device' | 'scale' | 'align';
+  | 'select'
+  | 'wall'
+  | 'door'
+  | 'window'
+  | 'stair'
+  | 'stairPoly'
+  | 'area'
+  | 'device'
+  | 'scale'
+  | 'align';
 
 export type Selection =
   | { kind: 'wall'; id: string }
@@ -95,6 +115,10 @@ export interface EditorState {
   chainStart: Point | null;
   /** Stair rectangle corner / polygon points in progress. */
   stairPoints: Point[];
+  /** Open area corners in progress. */
+  areaPoints: Point[];
+  /** Kind of the next open area. */
+  areaKind: OpenAreaKind;
   /** Scale tool: picked points (two, then the length prompt shows). */
   scalePoints: Point[];
   /** Kind placed by the door tool. */
@@ -129,6 +153,11 @@ export interface PointerInput {
 export type Action =
   | { type: 'setTool'; tool: Tool }
   | { type: 'setDoorKind'; kind: OpeningKind }
+  | { type: 'setAreaDefaults'; kind: OpenAreaKind }
+  /** Kind of an open area, or turn a room whose walls are open into one. */
+  | { type: 'setOpenKind'; id: string; kind: OpenAreaKind }
+  | { type: 'setCovered'; id: string; covered: boolean }
+  | { type: 'moveAreaVertex'; id: string; index: number; point: Point }
   | { type: 'setDeviceKind'; kind: DeviceKind }
   | { type: 'setDeviceDefaults'; mount?: DeviceMount; variant?: LightVariant }
   | { type: 'setDeviceMount'; id: string; mount: DeviceMount }
@@ -171,6 +200,8 @@ export function initState(doc: EditorDoc, ctx: Pick<Ctx, 'newId'>): EditorState 
     wallAnchor: null,
     chainStart: null,
     stairPoints: [],
+    areaPoints: [],
+    areaKind: 'garden',
     scalePoints: [],
     doorKind: 'door',
     deviceKind: 'light',
@@ -187,12 +218,22 @@ export const plan = (s: EditorState): PlanDoc => s.history.present.plan;
 /** Snapped position for the active tool (used for both the live preview and the click). */
 export function snapFor(s: EditorState, input: PointerInput): SnapResult {
   const anchor = s.tool === 'wall' ? s.wallAnchor : null;
-  const snapsToWalls = s.tool === 'wall' || s.tool === 'stair' || s.tool === 'stairPoly';
+  const snapsToWalls =
+    s.tool === 'wall' || s.tool === 'stair' || s.tool === 'stairPoly' || s.tool === 'area';
   if (!snapsToWalls) return { point: input.point, kind: 'none' };
   return snapPoint(input.point, {
     walls: plan(s).walls,
     toleranceM: input.toleranceM,
     anchor,
+    disabled: input.noSnap,
+  });
+}
+
+/** Snap for dragging an open area corner: walls and wall corners, like drawing it. */
+export function snapAreaDrag(s: EditorState, input: PointerInput): SnapResult {
+  return snapPoint(input.point, {
+    walls: plan(s).walls,
+    toleranceM: input.toleranceM,
     disabled: input.noSnap,
   });
 }
@@ -246,6 +287,7 @@ const clearDrafts = (s: EditorState): EditorState => ({
   wallAnchor: null,
   chainStart: null,
   stairPoints: [],
+  areaPoints: [],
   scalePoints: [],
   message: null,
 });
@@ -273,6 +315,14 @@ function reduceInner(s: EditorState, a: Action, ctx: Ctx): EditorState {
     }
     case 'setDoorKind':
       return { ...s, doorKind: a.kind };
+    case 'setAreaDefaults':
+      return { ...s, areaKind: a.kind, message: null };
+    case 'setOpenKind':
+      return commitPlan(s, ctx, setAreaKind(plan(s), a.id, a.kind));
+    case 'setCovered':
+      return commitPlan(s, ctx, setAreaCovered(plan(s), a.id, a.covered));
+    case 'moveAreaVertex':
+      return commitPlan(s, ctx, moveAreaVertex(plan(s), a.id, a.index, a.point));
     case 'setDeviceKind':
       return {
         ...s,
@@ -310,9 +360,13 @@ function reduceInner(s: EditorState, a: Action, ctx: Ctx): EditorState {
       if (s.tool === 'stairPoly' && s.stairPoints.length >= 3) {
         return addStair(s, ctx, s.stairPoints);
       }
+      if (s.tool === 'area' && s.areaPoints.length >= 3) {
+        return addOpenArea(s, ctx, s.areaPoints);
+      }
       return { ...clearDrafts(s), scalePoints: s.scalePoints };
     case 'cancel':
-      if (s.wallAnchor || s.stairPoints.length || s.scalePoints.length) return clearDrafts(s);
+      if (s.wallAnchor || s.stairPoints.length || s.areaPoints.length || s.scalePoints.length)
+        return clearDrafts(s);
       return { ...s, selection: null, message: null };
     case 'select':
       return { ...s, selection: a.selection, message: null };
@@ -372,7 +426,8 @@ function click(s: EditorState, input: PointerInput, ctx: Ctx): EditorState {
   const p = plan(s);
   switch (s.tool) {
     case 'select': {
-      const room = p.rooms.find((r) => pointInPolygon(input.point, r.polygon));
+      // Smallest first: a porch drawn over a room's corner is still reachable.
+      const room = roomAt(p, input.point);
       return { ...s, selection: room ? { kind: 'room', id: room.id } : null, message: null };
     }
     case 'wall': {
@@ -410,6 +465,16 @@ function click(s: EditorState, input: PointerInput, ctx: Ctx): EditorState {
       if (last && dist(last, pt) <= JOIN_EPS_M) return s;
       return { ...s, stairPoints: [...s.stairPoints, pt] };
     }
+    case 'area': {
+      const pt = snapFor(s, input).point;
+      const first = s.areaPoints[0];
+      if (first && s.areaPoints.length >= 3 && dist(first, pt) <= input.toleranceM) {
+        return addOpenArea(s, ctx, s.areaPoints);
+      }
+      const last = s.areaPoints[s.areaPoints.length - 1];
+      if (last && dist(last, pt) <= JOIN_EPS_M) return s;
+      return { ...s, areaPoints: [...s.areaPoints, pt], message: null };
+    }
     case 'device': {
       // Clicking an existing marker selects it instead of stacking a second device on it.
       const hit = deviceNear(p, input.point, input.toleranceM);
@@ -443,6 +508,16 @@ function addStair(s: EditorState, ctx: Ctx, poly: readonly Point[]): EditorState
   return { ...out, selection: { kind: 'stair', id: stair.id } };
 }
 
+function addOpenArea(s: EditorState, ctx: Ctx, poly: readonly Point[]): EditorState {
+  const p = plan(s);
+  const area = makeArea(poly, s.areaKind, ctx.newId('area'), p.rooms);
+  if (!area) {
+    return { ...clearDrafts(s), message: 'The area is too small, or its outline crosses itself.' };
+  }
+  const out = commitPlan(clearDrafts(s), ctx, addArea(p, area));
+  return { ...out, selection: { kind: 'room', id: area.id } };
+}
+
 function deleteSelection(s: EditorState, ctx: Ctx): EditorState {
   const sel = s.selection;
   const p = plan(s);
@@ -459,6 +534,8 @@ function deleteSelection(s: EditorState, ctx: Ctx): EditorState {
     case 'device':
       return commitPlan(s, ctx, deleteDevices(p, new Set([sel.id])));
     case 'room': {
+      const room = p.rooms.find((r) => r.id === sel.id);
+      if (room && isOpenArea(room)) return commitPlan(s, ctx, deleteArea(p, sel.id, ctx.newId));
       // Rooms come from walls: a loose room (walls no longer enclose it) can be removed,
       // a detected room only loses its label.
       const removed = deleteLooseRoom(p, sel.id);

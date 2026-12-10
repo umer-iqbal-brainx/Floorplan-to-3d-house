@@ -66,11 +66,41 @@ export const StairSchema = z.object({
   toFloorId: id,
 });
 
-export const RoomSchema = z.object({
-  id,
-  label: z.string(),
-  polygon: PolygonSchema,
-});
+/**
+ * Kinds of open area: a named area without walls (garden, open space, porch). Drawn by hand in
+ * the editor; walls never re-detect or reshape it.
+ */
+export const OpenAreaKindSchema = z.enum(['garden', 'open_space', 'porch']);
+export type OpenAreaKind = z.infer<typeof OpenAreaKindSchema>;
+
+/** Kinds that can carry a cover (a roof slab on posts at storey height). */
+export const COVERABLE_AREA_KINDS: ReadonlySet<OpenAreaKind> = new Set(['porch']);
+
+export const RoomSchema = z
+  .object({
+    id,
+    label: z.string(),
+    polygon: PolygonSchema,
+    /**
+     * Set for an open area: a room with no walls around it. Omitted = a room enclosed by walls
+     * (or an AI room whose walls have a gap). Plans saved before open areas have no such field.
+     */
+    openKind: OpenAreaKindSchema.optional(),
+    /** Porches only: a cover on posts at storey height. Omitted = open to the sky. */
+    covered: z.boolean().optional(),
+  })
+  .superRefine((r, ctx) => {
+    if (r.covered !== undefined && !(r.openKind && COVERABLE_AREA_KINDS.has(r.openKind))) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Only a porch can be covered (room "${r.id}")`,
+        path: ['covered'],
+      });
+    }
+  });
+
+/** True for an open area (garden, open space, porch): a room that walls do not make. */
+export const isOpenArea = (r: Pick<Room, 'openKind'>): boolean => r.openKind !== undefined;
 
 export const DeviceKindSchema = z.enum([
   'light',

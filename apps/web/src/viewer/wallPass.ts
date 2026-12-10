@@ -9,7 +9,7 @@ import * as THREE from 'three';
  */
 
 /** Roles the camera may pass through: the shell of the house, not floors, slabs or stairs. */
-const PASSABLE = new Set(['wall', 'door', 'window', 'roof', 'ceiling']);
+const PASSABLE = new Set(['wall', 'door', 'window', 'roof', 'ceiling', 'porchCover']);
 /** Fittings are ignored: zooming at a TV goes through it and the wall behind. */
 const IGNORED = new Set(['device', 'deviceDetail']);
 

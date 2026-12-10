@@ -131,6 +131,30 @@ export function Drafts({ state, S, zoom, snap, raw, C }: Props) {
           dash={[6, 4]}
         />
       )}
+      {state.tool === 'area' && state.areaPoints.length > 0 && (
+        <>
+          <Line
+            points={flatS(end ? [...state.areaPoints, end] : state.areaPoints)}
+            closed={state.areaPoints.length >= 2}
+            fill={C.area[state.areaKind].fill}
+            stroke={C.area[state.areaKind].stroke}
+            strokeWidth={1.5}
+            dash={[6, 4]}
+          />
+          {state.areaPoints.map((p, i) => (
+            <Rect
+              key={i}
+              x={S(p).x - 3.5}
+              y={S(p).y - 3.5}
+              width={7}
+              height={7}
+              fill={C.sheet}
+              stroke={C.area[state.areaKind].stroke}
+              strokeWidth={1.5}
+            />
+          ))}
+        </>
+      )}
       {scaleStart && (
         <>
           {scaleEnd ? (

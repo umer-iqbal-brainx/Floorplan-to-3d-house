@@ -10,6 +10,7 @@ import {
   WallSchema,
   deviceMount,
   emptyPlanDoc,
+  isOpenArea,
   type FloorInput,
   type PlanDoc,
   type ProjectInput,
@@ -381,5 +382,54 @@ describe('Project floor rules', () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues).toHaveLength(1);
     expect(result.error?.issues[0]?.path).toEqual(['floors', 0, 'plan', 'stairs', 0]);
+  });
+});
+
+describe('Open areas', () => {
+  const square = [
+    { x: 6, y: 0 },
+    { x: 9, y: 0 },
+    { x: 9, y: 3 },
+  ];
+
+  it('loads a plan saved before open areas (rooms without openKind)', () => {
+    const plan = samplePlan();
+    const parsed = PlanDocSchema.parse(plan);
+    expect(parsed.rooms.every((r) => r.openKind === undefined && !isOpenArea(r))).toBe(true);
+  });
+
+  it('accepts a garden, an open space and a covered porch, and devices in them', () => {
+    const plan = samplePlan();
+    plan.rooms.push(
+      { id: 'g', label: 'Garden', polygon: square, openKind: 'garden' },
+      { id: 'o', label: 'Open space', polygon: square, openKind: 'open_space' },
+      { id: 'p', label: 'Porch', polygon: square, openKind: 'porch', covered: true },
+    );
+    plan.devices[1]!.roomId = 'p';
+    const parsed = PlanDocSchema.parse(plan);
+    expect(parsed.rooms.filter(isOpenArea).map((r) => r.id)).toEqual(['g', 'o', 'p']);
+    expect(parsed.rooms.find((r) => r.id === 'p')?.covered).toBe(true);
+  });
+
+  it('rejects an unknown kind and a cover on anything but a porch', () => {
+    const plan = samplePlan();
+    plan.rooms.push({ id: 'x', label: 'X', polygon: square, openKind: 'pool' as never });
+    expect(PlanDocSchema.safeParse(plan).success).toBe(false);
+
+    const garden = samplePlan();
+    garden.rooms.push({ id: 'g', label: 'G', polygon: square, openKind: 'garden', covered: true });
+    const r = PlanDocSchema.safeParse(garden);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(['rooms', 1, 'covered']);
+
+    const room = samplePlan();
+    room.rooms[0]!.covered = false;
+    expect(PlanDocSchema.safeParse(room).success).toBe(false);
+  });
+
+  it('accepts an uncovered porch (covered false)', () => {
+    const plan = samplePlan();
+    plan.rooms.push({ id: 'p', label: 'P', polygon: square, openKind: 'porch', covered: false });
+    expect(PlanDocSchema.safeParse(plan).success).toBe(true);
   });
 });

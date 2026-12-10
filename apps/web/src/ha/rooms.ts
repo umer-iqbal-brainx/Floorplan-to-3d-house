@@ -3,7 +3,8 @@
  * and rooms"). Runs after a push when the user leaves "Sync floors and rooms" on.
  *
  * - Each plan floor becomes an HA floor (`level` = floor index); each named room an HA area on
- *   that floor. An HA floor or area with the same name (case and spacing ignored) is reused.
+ *   that floor. Open areas (garden, open space, porch) are rooms too, and a new HA area for one
+ *   gets an outdoor icon. An HA floor or area with the same name (case and spacing ignored) is reused.
  * - A room name used on more than one floor gets the floor name added, `Bedroom (First floor)`,
  *   and a name repeated on one floor a number, `Bedroom 2`, because HA area names are unique.
  * - A reused area with no floor is put on ours; one on another floor is left there.
@@ -14,7 +15,7 @@
  *
  * `planRoomSync` is pure; `syncHaRooms` reads the registries and runs the plan.
  */
-import type { Project } from '@floorplan/plan-schema';
+import type { OpenAreaKind, Project } from '@floorplan/plan-schema';
 import type { HaDevice, HaEntityEntry } from './entities';
 import { HaProblem } from './errors';
 
@@ -57,13 +58,23 @@ export interface AreaStep {
   ha: Ref;
   /** Put the reused area on our floor (it had none). */
   setFloor: boolean;
+  /** Icon for a new area made from an open area; a reused area keeps its own. */
+  icon?: string;
 }
+
+/** HA area icons for open areas (Material Design Icons). */
+export const AREA_ICON: Record<OpenAreaKind, string> = {
+  garden: 'mdi:flower',
+  open_space: 'mdi:land-fields',
+  porch: 'mdi:home-roof',
+};
 
 /**
  * `device-elsewhere`: another linked entity of the same HA device puts that device in a different
  * room first. `failed`: Home Assistant refused the update (the result keeps its message).
  */
-export type SkipReason = 'has-area' | 'device-elsewhere' | 'no-registry-entry' | 'no-room' | 'failed';
+export type SkipReason =
+  'has-area' | 'device-elsewhere' | 'no-registry-entry' | 'no-room' | 'failed';
 
 /** Puts a linked entity in an area: on its HA device when it has one, else on the entity. */
 export interface AssignStep {
@@ -104,7 +115,10 @@ function floorNames(floors: Project['floors']): Map<string, string> {
   const count = new Map<string, number>();
   for (const f of floors) count.set(nameKey(base(f)), (count.get(nameKey(base(f))) ?? 0) + 1);
   return new Map(
-    floors.map((f) => [f.id, count.get(nameKey(base(f)))! > 1 ? `${base(f)} (${f.index})` : base(f)]),
+    floors.map((f) => [
+      f.id,
+      count.get(nameKey(base(f)))! > 1 ? `${base(f)} (${f.index})` : base(f),
+    ]),
   );
 }
 
@@ -169,6 +183,7 @@ export function planRoomSync(project: Project, snap: RegistrySnapshot): RoomSync
       floorId: f.id,
       ha: found ? { id: found.area_id } : { create: k },
       setFloor: !!found && found.floor_id === null,
+      ...(r.openKind && !found ? { icon: AREA_ICON[r.openKind] } : {}),
     });
   }
 
@@ -271,6 +286,7 @@ export async function syncHaRooms(project: Project, ws: Ws): Promise<RoomSyncRes
       type: 'config/area_registry/create',
       name: a.name,
       floor_id,
+      ...(a.icon ? { icon: a.icon } : {}),
     });
     haAreaId.set(nameKey(a.name), made.area_id);
     result.areasCreated.push(a.name);

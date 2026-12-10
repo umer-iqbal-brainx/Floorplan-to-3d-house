@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Layer, Rect, Stage } from 'react-konva';
 import { Drafts } from './canvasDrafts';
 import {
+  AreaCornerHandle,
   DeviceShape,
   DraftingGrid,
   OpeningShape,
@@ -62,6 +63,13 @@ export function EditorCanvas(props: EditorCanvasProps) {
   for (const w of shown.walls) for (const p of [w.a, w.b]) vertices.set(`${p.x},${p.y}`, p);
 
   const sel = state.selection;
+  // Open areas lie under the rooms (a garden around the house), and their corners can be dragged
+  // once the area is selected.
+  const fills = [...shown.rooms].sort((a, b) => Number(!a.openKind) - Number(!b.openKind));
+  const selectedArea =
+    state.tool === 'select' && sel?.kind === 'room'
+      ? shown.rooms.find((r) => r.id === sel.id && r.openKind)
+      : undefined;
   const isSel = (kind: 'wall' | 'opening' | 'stair' | 'room' | 'device', id: string) =>
     sel?.kind === kind && sel.id === id;
 
@@ -97,7 +105,7 @@ export function EditorCanvas(props: EditorCanvasProps) {
         )}
       </Layer>
       <Layer>
-        {shown.rooms.map((r) => (
+        {fills.map((r) => (
           <RoomFill
             key={r.id}
             room={r}
@@ -159,6 +167,9 @@ export function EditorCanvas(props: EditorCanvasProps) {
               C={C}
             />
           ))}
+        {selectedArea?.polygon.map((p, i) => (
+          <AreaCornerHandle key={i} areaId={selectedArea.id} index={i} p={p} S={S} C={C} />
+        ))}
         <Drafts state={state} S={S} zoom={zoom} snap={cursor?.snap ?? null} raw={rawCursor} C={C} />
       </Layer>
     </Stage>

@@ -1,6 +1,7 @@
 /** Konva shapes for plan items. Each takes a plan->screen mapping and draws in screen pixels. */
 import type { Device, Floor, Opening, Point, Room, Stair, Wall } from '@floorplan/plan-schema';
 import { Arrow, Circle, Group, Image as KImage, Line, Rect, Text } from 'react-konva';
+import { areaKindText } from './areas';
 import type { CanvasColors } from './colors';
 import { add, centroid, signedArea } from './geom';
 import { openingGlyph } from './glyphs';
@@ -101,6 +102,20 @@ export function RoomFill(props: {
   C: CanvasColors;
 }) {
   const { room, S, selected, loose, C } = props;
+  if (room.openKind) {
+    const k = C.area[room.openKind];
+    return (
+      <Line
+        points={flatS(S, room.polygon)}
+        closed
+        fill={k.fill}
+        stroke={selected ? C.selection : k.stroke}
+        strokeWidth={selected ? 2 : 1.25}
+        dash={room.openKind === 'porch' && room.covered ? undefined : [2, 3]}
+        listening={false}
+      />
+    );
+  }
   return (
     <Line
       points={flatS(S, room.polygon)}
@@ -118,12 +133,14 @@ export function RoomLabel(props: { room: Room; S: ToScreen; loose: boolean; C: C
   const { room, S, loose, C } = props;
   const c = S(centroid(room.polygon));
   const area = Math.abs(signedArea(room.polygon));
+  // Open areas carry a longer second line ("Covered porch, 12.5 m²").
+  const w = room.openKind ? 156 : 112;
   return (
     <Group listening={false}>
       <Rect
-        x={c.x - 56}
+        x={c.x - w / 2}
         y={c.y - 19}
-        width={112}
+        width={w}
         height={38}
         cornerRadius={4}
         fill={C.sheet}
@@ -131,9 +148,9 @@ export function RoomLabel(props: { room: Room; S: ToScreen; loose: boolean; C: C
       />
       <Text
         text={room.label || 'Unnamed room'}
-        x={c.x - 54}
+        x={c.x - w / 2 + 2}
         y={c.y - 15}
-        width={108}
+        width={w - 4}
         align="center"
         fontFamily={C.font}
         fontSize={13}
@@ -143,14 +160,20 @@ export function RoomLabel(props: { room: Room; S: ToScreen; loose: boolean; C: C
         ellipsis
       />
       <Text
-        text={loose ? 'Walls open' : `${area.toFixed(1)} m²`}
-        x={c.x - 54}
+        text={
+          room.openKind
+            ? `${areaKindText(room)}, ${area.toFixed(1)} m²`
+            : loose
+              ? 'Walls open'
+              : `${area.toFixed(1)} m²`
+        }
+        x={c.x - w / 2 + 2}
         y={c.y + 3}
-        width={108}
+        width={w - 4}
         align="center"
         fontFamily={C.font}
         fontSize={11}
-        fill={loose ? C.loose : C.roomArea}
+        fill={room.openKind ? C.area[room.openKind].stroke : loose ? C.loose : C.roomArea}
       />
     </Group>
   );
@@ -306,6 +329,32 @@ export function VertexHandle(props: { p: Point; S: ToScreen; selected: boolean; 
       fill={selected ? C.selection : C.handle}
       stroke={selected ? C.handle : C.handleStroke}
       strokeWidth={selected ? 2 : 1.25}
+      hitStrokeWidth={10}
+    />
+  );
+}
+
+/** Corner handle of the selected open area: a square, so it reads apart from wall junctions. */
+export function AreaCornerHandle(props: {
+  areaId: string;
+  index: number;
+  p: Point;
+  S: ToScreen;
+  C: CanvasColors;
+}) {
+  const { areaId, index, p, S, C } = props;
+  const s = S(p);
+  return (
+    <Rect
+      name="areaVertex"
+      id={`${areaId}|${index}`}
+      x={s.x - 5}
+      y={s.y - 5}
+      width={10}
+      height={10}
+      fill={C.handle}
+      stroke={C.selection}
+      strokeWidth={2}
       hitStrokeWidth={10}
     />
   );

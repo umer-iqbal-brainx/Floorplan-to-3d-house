@@ -3,7 +3,7 @@
  * on every edit; each new face takes over the old room it overlaps most (so devices keep their
  * roomId and the user's label survives).
  */
-import type { PlanDoc, Point, Room } from '@floorplan/plan-schema';
+import { isOpenArea, type PlanDoc, type Point, type Room } from '@floorplan/plan-schema';
 import { centroid, pointInPolygon, round, signedArea } from './geom';
 import { findRoomPolygons } from './rooms';
 import type { NewId } from './walls';
@@ -65,15 +65,19 @@ export function reconcileRooms(
  *   whose wall is being redrawn. Loose rooms are drawn dashed and can be deleted by hand.
  * - an old room that now lies inside a detected room (a divider was removed) is dropped, and its
  *   devices move to the room that contains them, or the nearest one.
+ * - open areas are kept as they are, after the walled rooms.
  * Devices are never dropped while any room is left.
  */
 export function withRooms(plan: PlanDoc, newId: NewId): PlanDoc {
-  const detected = reconcileRooms(plan.rooms, findRoomPolygons(plan.walls), newId);
+  // Open areas (garden, open space, porch) are drawn by hand: walls never take them over.
+  const open = plan.rooms.filter(isOpenArea);
+  const walled = plan.rooms.filter((r) => !isOpenArea(r));
+  const detected = reconcileRooms(walled, findRoomPolygons(plan.walls), newId);
   const taken = new Set(detected.map((r) => r.id));
-  const loose = plan.rooms.filter(
+  const loose = walled.filter(
     (r) => !taken.has(r.id) && !detected.some((d) => overlap(r.polygon, d.polygon) > 0),
   );
-  const rooms = [...detected, ...loose];
+  const rooms = [...detected, ...loose, ...open];
   const ids = new Set(rooms.map((r) => r.id));
   const devices = plan.devices.flatMap((d) => {
     if (ids.has(d.roomId)) return [d];
@@ -95,11 +99,15 @@ export function nearestRoom(rooms: readonly Room[], p: Point): Room | undefined 
   return best?.r;
 }
 
-/** Ids of rooms that are not faces of the current wall graph (kept from before, see withRooms). */
+/**
+ * Ids of rooms that are not faces of the current wall graph (kept from before, see withRooms).
+ * Open areas are never loose: they have no walls by design.
+ */
 export function looseRoomIds(plan: PlanDoc): Set<string> {
   const faces = findRoomPolygons(plan.walls);
   return new Set(
     plan.rooms
+      .filter((r) => !isOpenArea(r))
       .filter((r) => !faces.some((f) => overlap(f, r.polygon) > 0 && overlap(r.polygon, f) > 0))
       .map((r) => r.id),
   );

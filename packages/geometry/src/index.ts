@@ -5,6 +5,10 @@ export {
   type BuildHouseOptions,
   SLAB_THICKNESS_M,
   CEILING_THICKNESS_M,
+  OPEN_AREA_DEPTH_M,
+  PORCH_COVER_THICKNESS_M,
+  OUTDOOR_POLE_M,
+  porchPosts,
 } from './house.js';
 export { type NodeRole } from './mesh.js';
 export { DEVICE_PREFIX, deviceSpec, type PlaceholderKind } from './devices.js';
@@ -19,6 +23,6 @@ export {
   type RoofWarningCode,
 } from './roof/index.js';
 export { labelToken, cardSafe } from './names.js';
-export { twoFloorFixture } from './fixtures.js';
+export { openAreasFixture, twoFloorFixture } from './fixtures.js';
 export { disposeObject } from './dispose.js';
 export * from './export/index.js';

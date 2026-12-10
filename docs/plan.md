@@ -66,7 +66,9 @@ Wall      { id, a: {x,y}, b: {x,y}, thicknessM, exterior, source: 'ai'|'user' }
 Opening   { id, wallId, kind: 'door'|'window'|..., t /*0..1 along wall*/, widthM, heightM, sillM,
             hinge: 'start'|'end', swing: 'left'|'right' }
 Stair     { id, polygon, treads, direction, fromFloorId, toFloorId }
-Room      { id, label, polygon[] }   // from the wall graph, labels from AI or user
+Room      { id, label, polygon[], openKind?, covered? }   // from the wall graph, labels from AI or
+          // user; with openKind ('garden'|'open_space'|'porch') an open area drawn without walls
+          // (docs/open-areas.md)
 Device    { id, kind: 'light'|'fan'|'ac'|'tv'|'switch'|'sensor'|'cover'|'door', position, roomId, entityId,
             openingId?, mount?: 'ceiling'|'wall'|'floor', wallId?, variant?: 'bulb'|'tube' }
 ```

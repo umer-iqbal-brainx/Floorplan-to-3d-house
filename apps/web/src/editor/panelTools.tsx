@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { NumberField, Panel, Row } from './fields';
 import { doc, plan, scaleSpanPx, type Action, type EditorState, type Tool } from './model';
 import { AutoLinkButton } from '../ha';
-import { DeviceKindPicker } from './panelDevices';
+import { AREA_KINDS, AREA_LABEL } from './areas';
+import { Choice, DeviceKindPicker } from './panelDevices';
 import { fmt, KIND_LABEL } from './panelLabels';
 
 type Dispatch = (a: Action) => void;
@@ -13,6 +14,7 @@ const PLAN_TITLE: Partial<Record<Tool, string>> = {
   wall: 'New walls',
   door: 'New doors',
   device: 'New devices',
+  area: 'New open area',
 };
 
 export function ScaleSection({ state, dispatch }: { state: EditorState; dispatch: Dispatch }) {
@@ -170,6 +172,21 @@ export function PlanSection(props: {
           </select>
         </label>
       )}
+      {state.tool === 'area' && (
+        <>
+          <Choice
+            label="Area type"
+            value={state.areaKind}
+            options={AREA_KINDS}
+            names={AREA_LABEL}
+            onChange={(kind) => dispatch({ type: 'setAreaDefaults', kind })}
+          />
+          <p className="pe-hint">
+            Click each corner, then click the first corner, press Enter or double-click. No walls
+            are built. Name it and cover a porch once it is drawn.
+          </p>
+        </>
+      )}
       {state.tool === 'device' && (
         <DeviceKindPicker
           kind={state.deviceKind}
@@ -182,7 +199,8 @@ export function PlanSection(props: {
       <Row label="Walls">{p.walls.length}</Row>
       <Row label="Doors/windows">{p.openings.length}</Row>
       <Row label="Stairs">{p.stairs.length}</Row>
-      <Row label="Rooms">{p.rooms.length}</Row>
+      <Row label="Rooms">{p.rooms.filter((r) => !r.openKind).length}</Row>
+      <Row label="Open areas">{p.rooms.filter((r) => r.openKind).length}</Row>
       <Row label="Devices">
         {p.devices.length}
         {p.devices.length > 0 && ` (${p.devices.filter((d) => d.entityId).length} linked)`}
@@ -196,8 +214,8 @@ export function PlanSection(props: {
         <summary>Shortcuts</summary>
         <ul>
           <li>
-            V select, W walls, D doors, N windows, S stair, P stair outline, E devices, K scale, A
-            align
+            V select, W walls, D doors, N windows, S stair, P stair outline, O open area, E devices,
+            K scale, A align
           </li>
           <li>Enter finish, Esc cancel, Del delete, X split wall, M merge wall</li>
           <li>H / F flip door hinge / swing</li>

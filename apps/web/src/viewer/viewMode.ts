@@ -13,7 +13,7 @@ export function isRoofVisible(project: Project, mode: ViewMode, showRoof: boolea
 /**
  * Shows the floors the mode asks for and the roof when wanted. The roof shows in "all floors"
  * mode or when the top floor is selected. Ceilings follow the roof: with the roof off you look
- * straight into the rooms.
+ * straight into the rooms. Porch covers follow it too.
  */
 export function applyViewMode(
   house: THREE.Object3D,
@@ -25,7 +25,8 @@ export function applyViewMode(
   house.traverse((o) => {
     const role = o.userData.role as string | undefined;
     if (role === 'floor') o.visible = mode === 'all' || o.userData.floorId === mode.floorId;
-    else if (role === 'roof' || role === 'ceiling') o.visible = roofVisible;
+    else if (role === 'roof' || role === 'ceiling' || role === 'porchCover')
+      o.visible = roofVisible;
   });
 }
 

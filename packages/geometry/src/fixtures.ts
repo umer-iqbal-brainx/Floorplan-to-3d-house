@@ -167,3 +167,45 @@ export function twoFloorFixture(): Project {
     ],
   };
 }
+
+/**
+ * The two-floor fixture with open areas on the ground floor: a covered porch at the front door
+ * (against the south wall), a garden along the west wall and an open space south of the kitchen,
+ * each with a device (porch light, garden light, gate sensor).
+ */
+export function openAreasFixture(): Project {
+  const project = twoFloorFixture();
+  project.id = 'fixture-open-areas';
+  project.name = 'Open areas fixture';
+  const plan = project.floors[0]!.plan;
+  plan.rooms.push(
+    {
+      id: 'a-porch',
+      label: 'Porch',
+      polygon: rect(1.5, -2, 4.5, 0),
+      openKind: 'porch',
+      covered: true,
+    },
+    { id: 'a-garden', label: 'Garden', polygon: rect(-5, 0, 0, 8), openKind: 'garden' },
+    { id: 'a-open', label: 'Open space', polygon: rect(6, -3, 10, 0), openKind: 'open_space' },
+  );
+  plan.devices.push(
+    {
+      id: 'd-porch',
+      kind: 'light',
+      position: P(3, -1),
+      roomId: 'a-porch',
+      entityId: 'light.porch',
+    },
+    { id: 'd-garden', kind: 'light', position: P(-2.5, 4), roomId: 'a-garden', entityId: null },
+    {
+      id: 'd-gate',
+      kind: 'sensor',
+      mount: 'ceiling',
+      position: P(8, -2.5),
+      roomId: 'a-open',
+      entityId: 'binary_sensor.gate',
+    },
+  );
+  return project;
+}

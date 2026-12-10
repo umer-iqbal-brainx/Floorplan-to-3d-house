@@ -11,6 +11,12 @@ export interface HouseMaterials {
   slab: THREE.MeshStandardMaterial;
   ceiling: THREE.MeshStandardMaterial;
   roomFloor: THREE.MeshStandardMaterial;
+  /** Open areas: garden lawn, open space paving, porch deck; porch cover and posts. */
+  garden: THREE.MeshStandardMaterial;
+  paving: THREE.MeshStandardMaterial;
+  porchFloor: THREE.MeshStandardMaterial;
+  porchCover: THREE.MeshStandardMaterial;
+  porchPost: THREE.MeshStandardMaterial;
   door: THREE.MeshStandardMaterial;
   glass: THREE.MeshStandardMaterial;
   stairs: THREE.MeshStandardMaterial;
@@ -29,6 +35,11 @@ export const PALETTE = {
   slab: 0xa7afb6,
   ceiling: 0xfbfcfc,
   roomFloor: 0xd2bc9b,
+  garden: 0x7fa65a,
+  paving: 0xc4c0b8,
+  porchFloor: 0xb39a7c,
+  porchCover: 0x8d969e,
+  porchPost: 0xeceae6,
   door: 0x7a5a3d,
   glass: 0x9cc4e4,
   stairs: 0xbfa27e,
@@ -55,6 +66,11 @@ export function createMaterials(): HouseMaterials {
     slab: flat('Slab', PALETTE.slab),
     ceiling: flat('Ceiling', PALETTE.ceiling),
     roomFloor: flat('RoomFloor', PALETTE.roomFloor),
+    garden: flat('Garden', PALETTE.garden),
+    paving: flat('Paving', PALETTE.paving),
+    porchFloor: flat('PorchFloor', PALETTE.porchFloor),
+    porchCover: flat('PorchCover', PALETTE.porchCover),
+    porchPost: flat('PorchPost', PALETTE.porchPost),
     door: flat('Door', PALETTE.door),
     glass: flat('Glass', PALETTE.glass, { transparent: true, opacity: 0.35, roughness: 0.1 }),
     stairs: flat('Stairs', PALETTE.stairs),

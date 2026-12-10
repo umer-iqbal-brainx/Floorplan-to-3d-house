@@ -11,7 +11,7 @@ const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 /** Tools grouped by what they are for; the groups are separated, not labelled. */
 const GROUPS: Tool[][] = [
   ['select'],
-  ['wall', 'door', 'window', 'stair', 'stairPoly'],
+  ['wall', 'door', 'window', 'stair', 'stairPoly', 'area'],
   ['device'],
   ['scale', 'align'],
 ];
@@ -83,7 +83,11 @@ export function Toolbar(props: { state: EditorState; dispatch(a: Action): void; 
 
 export function StatusBar({ state, zoom }: { state: EditorState; zoom: number | null }) {
   const p = plan(state);
-  const hint = toolHint(state.tool, state.wallAnchor !== null, state.stairPoints.length);
+  const hint = toolHint(
+    state.tool,
+    state.wallAnchor !== null,
+    state.tool === 'area' ? state.areaPoints.length : state.stairPoints.length,
+  );
   return (
     <div className="pe-status" aria-live="polite">
       {state.message ? (
@@ -93,7 +97,10 @@ export function StatusBar({ state, zoom }: { state: EditorState; zoom: number | 
       )}
       <span className="pe-status-meta">
         <span>{p.walls.length} walls</span>
-        <span>{p.rooms.length} rooms</span>
+        <span>{p.rooms.filter((r) => !r.openKind).length} rooms</span>
+        {p.rooms.some((r) => r.openKind) && (
+          <span>{p.rooms.filter((r) => r.openKind).length} open areas</span>
+        )}
         <span>{doc(state).mPerPx.toPrecision(3)} m/px</span>
         {zoom ? <span>{Math.round(zoom)} px/m</span> : null}
       </span>
@@ -118,6 +125,10 @@ function toolHint(tool: Tool, drawing: boolean, stairPts: number): string {
       return stairPts >= 3
         ? 'Click the first point or press Enter to close the outline.'
         : 'Click each corner of the stair outline.';
+    case 'area':
+      return stairPts >= 3
+        ? 'Click the first corner, press Enter or double-click to finish the area.'
+        : 'Click each corner of the garden, open space or porch. No walls are built.';
     case 'device':
       return 'Click inside a room, or on a wall for wall-mounted devices. Door sensors go on a door.';
     case 'scale':

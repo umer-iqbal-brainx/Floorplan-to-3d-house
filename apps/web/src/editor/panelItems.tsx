@@ -8,10 +8,12 @@ import {
   type Stair,
   type Wall,
 } from '@floorplan/plan-schema';
+import { AREA_KINDS, AREA_LABEL, areaKindText } from './areas';
 import { DeleteButton, NumberField, Panel, Row, TextField } from './fields';
 import { dist, signedArea } from './geom';
 import type { Action } from './model';
 import { isDoorKind, maxOpeningWidth, type OpeningPatch } from './openings';
+import { Choice } from './panelDevices';
 import { fmt, KIND_LABEL } from './panelLabels';
 import type { FloorRef } from './stairs';
 
@@ -233,6 +235,7 @@ export function RoomSection(props: {
   dispatch: Dispatch;
 }) {
   const { room: r, loose, hasDevices, dispatch } = props;
+  if (r.openKind) return <AreaSection area={r} hasDevices={hasDevices} dispatch={dispatch} />;
   return (
     <Panel title="Room">
       <TextField
@@ -247,8 +250,18 @@ export function RoomSection(props: {
           <p className="pe-hint">
             The walls no longer enclose this room. It is kept so its name
             {hasDevices ? ' and devices are' : ' is'} not lost. Close the walls around it again, or
-            delete it.
+            keep it without walls as an open area.
           </p>
+          <div className="pe-entity">
+            <span className="pe-field-label">Keep it without walls as</span>
+            <Choice
+              label="Keep it without walls as"
+              value={undefined}
+              options={AREA_KINDS}
+              names={AREA_LABEL}
+              onChange={(kind) => dispatch({ type: 'setOpenKind', id: r.id, kind })}
+            />
+          </div>
           {!hasDevices && (
             <div className="pe-buttons">
               <DeleteButton onClick={() => dispatch({ type: 'delete' })} />
@@ -258,6 +271,48 @@ export function RoomSection(props: {
       ) : (
         <p className="pe-hint">Rooms follow the walls. Close a loop of walls to make a room.</p>
       )}
+    </Panel>
+  );
+}
+
+function AreaSection(props: { area: Room; hasDevices: boolean; dispatch: Dispatch }) {
+  const { area: r, hasDevices, dispatch } = props;
+  return (
+    <Panel title={areaKindText(r)}>
+      <TextField
+        key={`${r.id}${r.label}`}
+        label="Name"
+        value={r.label}
+        onCommit={(label) => dispatch({ type: 'renameRoom', id: r.id, label })}
+      />
+      <div className="pe-entity">
+        <span className="pe-field-label">Type</span>
+        <Choice
+          label="Area type"
+          value={r.openKind}
+          options={AREA_KINDS}
+          names={AREA_LABEL}
+          onChange={(kind) => dispatch({ type: 'setOpenKind', id: r.id, kind })}
+        />
+      </div>
+      {r.openKind === 'porch' && (
+        <label className="pe-check">
+          <input
+            type="checkbox"
+            checked={r.covered === true}
+            onChange={(e) => dispatch({ type: 'setCovered', id: r.id, covered: e.target.checked })}
+          />
+          Covered (roof on posts at storey height)
+        </label>
+      )}
+      <Row label="Area">{fmt(Math.abs(signedArea(r.polygon)), 1)} m²</Row>
+      <p className="pe-hint">
+        An open area has no walls. Drag its square corners to reshape it; Alt turns snapping off.
+        {hasDevices ? ' Deleting it moves its devices to the room around them.' : ''}
+      </p>
+      <div className="pe-buttons">
+        <DeleteButton onClick={() => dispatch({ type: 'delete' })} />
+      </div>
     </Panel>
   );
 }

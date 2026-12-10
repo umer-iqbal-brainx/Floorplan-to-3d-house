@@ -93,6 +93,8 @@ export type NodeRole =
   | 'slab'
   | 'ceiling'
   | 'roomFloor'
+  | 'porchCover'
+  | 'porchPost'
   | 'door'
   | 'window'
   | 'stairs'

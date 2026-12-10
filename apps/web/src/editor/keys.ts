@@ -9,6 +9,7 @@ export const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: 'window', label: 'Window', key: 'N' },
   { tool: 'stair', label: 'Stair', key: 'S' },
   { tool: 'stairPoly', label: 'Stair outline', key: 'P' },
+  { tool: 'area', label: 'Open area', key: 'O' },
   { tool: 'device', label: 'Device', key: 'E' },
   { tool: 'scale', label: 'Scale', key: 'K' },
   { tool: 'align', label: 'Align', key: 'A' },

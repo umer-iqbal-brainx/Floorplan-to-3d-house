@@ -1,4 +1,4 @@
-import { twoFloorFixture } from '@floorplan/geometry';
+import { openAreasFixture, twoFloorFixture } from '@floorplan/geometry';
 import type { Project } from '@floorplan/plan-schema';
 import { describe, expect, it } from 'vitest';
 import { HaProblem } from './errors';
@@ -104,7 +104,10 @@ describe('planRoomSync', () => {
     snap.devices.push({ id: 'dev1', area_id: null });
     const plan = planRoomSync(p, snap);
     expect(plan.assign.map((x) => x.entityId)).toEqual([a!.device.entityId]);
-    expect(plan.skipped).toContainEqual({ entityId: b!.device.entityId, reason: 'device-elsewhere' });
+    expect(plan.skipped).toContainEqual({
+      entityId: b!.device.entityId,
+      reason: 'device-elsewhere',
+    });
   });
 
   it('skips entities without a registry entry or a named room', () => {
@@ -158,9 +161,7 @@ describe('repeated room names', () => {
   it('keeps two same-name rooms on one floor as two areas', () => {
     // The fixture's first floor has two rooms called Bedroom.
     const plan = planRoomSync(twoFloorFixture(), empty());
-    expect(plan.areas.map((a) => a.name)).toEqual(
-      expect.arrayContaining(['Bedroom', 'Bedroom 2']),
-    );
+    expect(plan.areas.map((a) => a.name)).toEqual(expect.arrayContaining(['Bedroom', 'Bedroom 2']));
   });
 
   it('puts devices of two same-name rooms in their own area', () => {
@@ -286,5 +287,62 @@ describe('syncHaRooms', () => {
       }
     };
     await expect(syncHaRooms(p, ws)).rejects.toThrow('Cannot reach Home Assistant');
+  });
+});
+
+describe('open areas', () => {
+  it('become HA areas with an outdoor icon, and their devices go in them', async () => {
+    const p = openAreasFixture();
+    const calls: { type: string; [k: string]: unknown }[] = [];
+    let n = 0;
+    const areaIds = new Map<unknown, string>();
+    const ws = async <T>(msg: { type: string; [k: string]: unknown }): Promise<T> => {
+      calls.push(msg);
+      switch (msg.type) {
+        case 'config/floor_registry/list':
+        case 'config/area_registry/list':
+        case 'config/device_registry/list':
+          return [] as T;
+        case 'config/entity_registry/list':
+          return [
+            { entity_id: 'light.porch', area_id: null, device_id: null },
+            { entity_id: 'binary_sensor.gate', area_id: null, device_id: null },
+          ] as T;
+        case 'config/floor_registry/create':
+          return { floor_id: `fl${++n}`, name: msg.name, level: msg.level } as T;
+        case 'config/area_registry/create':
+          areaIds.set(msg.name, `ar${++n}`);
+          return { area_id: areaIds.get(msg.name), name: msg.name, floor_id: msg.floor_id } as T;
+        default:
+          return {} as T;
+      }
+    };
+    const result = await syncHaRooms(p, ws);
+    expect(result.areasCreated).toEqual(expect.arrayContaining(['Porch', 'Garden', 'Open space']));
+    const created = calls.filter((c) => c.type === 'config/area_registry/create');
+    const icon = (name: string) => created.find((c) => c.name === name)?.icon;
+    expect(icon('Porch')).toBe('mdi:home-roof');
+    expect(icon('Garden')).toBe('mdi:flower');
+    expect(icon('Open space')).toBe('mdi:land-fields');
+    expect(icon('Kitchen')).toBeUndefined();
+    const updates = calls.filter((c) => c.type === 'config/entity_registry/update');
+    expect(updates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ entity_id: 'light.porch', area_id: areaIds.get('Porch') }),
+        expect.objectContaining({
+          entity_id: 'binary_sensor.gate',
+          area_id: areaIds.get('Open space'),
+        }),
+      ]),
+    );
+  });
+
+  it('keeps the icon of an HA area it reuses', () => {
+    const snap = empty();
+    snap.areas.push({ area_id: 'garden', name: 'garden', floor_id: null });
+    const plan = planRoomSync(openAreasFixture(), snap);
+    const garden = plan.areas.find((a) => a.name === 'Garden')!;
+    expect(garden.ha).toEqual({ id: 'garden' });
+    expect(garden.icon).toBeUndefined();
   });
 });

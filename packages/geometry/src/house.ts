@@ -1,7 +1,7 @@
-import type { Floor, Point, Project, Wall } from '@floorplan/plan-schema';
+import type { Floor, OpenAreaKind, Point, Project, Wall } from '@floorplan/plan-schema';
 import * as THREE from 'three';
 import { createMaterials, type HouseMaterials } from './materials.js';
-import { deviceParts, DEVICE_PREFIX } from './devices.js';
+import { deviceParts, deviceSpec, DEVICE_PREFIX, type DevicePart } from './devices.js';
 import { TriangleSoup, makeGroup, makeMesh } from './mesh.js';
 import { labelToken, NameRegistry } from './names.js';
 import { doorLeaves, hasLeaf, swingNormal, windowPane } from './openings.js';
@@ -35,6 +35,19 @@ export const SLAB_THICKNESS_M = 0.15;
 export const CEILING_THICKNESS_M = 0.02;
 /** Room floor surfaces float this far above the slab top so they never z-fight with it. */
 export const ROOM_FLOOR_LIFT_M = 0.005;
+/** Open area surfaces are thin slabs this deep, so they read from below and at the edge too. */
+export const OPEN_AREA_DEPTH_M = 0.08;
+/**
+ * Open area surfaces sit this far above the floor level: between the slab top and the room
+ * floors, so an area overlapping either never z-fights with it.
+ */
+export const OPEN_AREA_LIFT_M = ROOM_FLOOR_LIFT_M / 2;
+/** Porch cover slab thickness; its top is level with the storey's ceiling top. */
+export const PORCH_COVER_THICKNESS_M = 0.12;
+/** Square porch post side, and how far it sits in from the porch corner. */
+export const PORCH_POST_M = 0.12;
+/** Under an open sky, ceiling fittings (a garden light) sit on a pole this tall. */
+export const OUTDOOR_POLE_M = 2.4;
 /** Upper slabs and ceilings stop this far inside the outer wall face (hidden, no z-fighting). */
 const INSET_M = 0.01;
 
@@ -42,6 +55,10 @@ interface RoomSlot {
   group: THREE.Group;
   token: string;
   polygon: Point[];
+  /** Underside of what is overhead: the ceiling, a porch cover, or a pole top under the sky. */
+  ceilBottom: number;
+  /** Open to the sky: ceiling fittings stand on a pole. */
+  openSky: boolean;
 }
 
 interface StairJob {
@@ -217,37 +234,86 @@ function buildFloor(
     }
   }
 
-  // Rooms: from the plan (labels), else from the wall graph.
+  // Rooms: from the plan (labels), else from the wall graph. Open areas (garden, open space,
+  // porch) are rooms too, so devices and Home Assistant areas work the same way.
   const planRooms = floor.plan.rooms.map((r) => ({
     id: r.id,
     label: r.label,
     polygon: r.polygon.map((p) => add(p, floor.offset)),
+    openKind: r.openKind,
+    covered: r.covered === true,
   }));
+  const walled = planRooms.filter((r) => !r.openKind);
   const rooms =
-    planRooms.length > 0
+    walled.length > 0
       ? planRooms
-      : findRoomPolygons(walls).map((polygon, i) => ({
-          id: null,
-          label: `Area ${i + 1}`,
-          polygon,
-        }));
+      : [
+          ...findRoomPolygons(walls).map((polygon, i) => ({
+            id: null,
+            label: `Area ${i + 1}`,
+            polygon,
+            openKind: undefined,
+            covered: false,
+          })),
+          ...planRooms,
+        ];
   const slots: RoomSlot[] = [];
   const slotById = new Map<string, RoomSlot>();
   rooms.forEach((r, i) => {
     const token = labelToken(r.label, `Area${i + 1}`);
     const name = names.unique(`Room_${token}`);
+    const coverBottom = ceilTop - PORCH_COVER_THICKNESS_M;
+    const openSky = r.openKind !== undefined && !r.covered;
     const slot: RoomSlot = {
-      group: makeGroup(name, 'room', { roomId: r.id, label: r.label, floorId: floor.id }),
+      group: makeGroup(name, 'room', {
+        roomId: r.id,
+        label: r.label,
+        floorId: floor.id,
+        ...(r.openKind ? { openKind: r.openKind, covered: r.covered } : {}),
+      }),
       token: name.slice('Room_'.length),
       polygon: r.polygon,
+      ceilBottom: !r.openKind ? ceilBottom : openSky ? elev + OUTDOOR_POLE_M : coverBottom,
+      openSky,
     };
+    const holes = holesInside(ctx.slabHoles, r.polygon);
     const surface = new TriangleSoup();
-    surface.cap(r.polygon, elev + ROOM_FLOOR_LIFT_M, true, holesInside(ctx.slabHoles, r.polygon));
+    if (r.openKind) {
+      surface.prism(r.polygon, elev - OPEN_AREA_DEPTH_M, elev + OPEN_AREA_LIFT_M, holes);
+    } else {
+      surface.cap(r.polygon, elev + ROOM_FLOOR_LIFT_M, true, holes);
+    }
     slot.group.add(
-      makeMesh(names.unique(`Floor_${slot.token}`), 'roomFloor', surface, mats.roomFloor, {
-        roomId: r.id,
-      }),
+      makeMesh(
+        names.unique(`Floor_${slot.token}`),
+        'roomFloor',
+        surface,
+        r.openKind ? areaMaterial(mats, r.openKind) : mats.roomFloor,
+        { roomId: r.id },
+      ),
     );
+    if (r.openKind && r.covered) {
+      // The cover hides the porch from floor3d-card's top-down camera like a ceiling does, so
+      // it follows the `ceilings` option. The posts always stay.
+      if (ctx.ceilings) {
+        const cover = new TriangleSoup();
+        cover.prism(r.polygon, coverBottom, ceilTop);
+        slot.group.add(
+          makeMesh(names.unique(`Cover_${slot.token}`), 'porchCover', cover, mats.porchCover, {
+            roomId: r.id,
+          }),
+        );
+      }
+      for (const post of porchPosts(r.polygon, walls)) {
+        const soup = new TriangleSoup();
+        soup.prism(post, elev + ROOM_FLOOR_LIFT_M, coverBottom);
+        slot.group.add(
+          makeMesh(names.next(`Post_${slot.token}`), 'porchPost', soup, mats.porchPost, {
+            roomId: r.id,
+          }),
+        );
+      }
+    }
     group.add(slot.group);
     slots.push(slot);
     if (r.id) slotById.set(r.id, slot);
@@ -259,7 +325,13 @@ function buildFloor(
       unassigned = makeGroup(names.unique(`Openings_${floor.index}`), 'openings');
       group.add(unassigned);
     }
-    return { group: unassigned, token: `Floor${floor.index}`, polygon: [] };
+    return {
+      group: unassigned,
+      token: `Floor${floor.index}`,
+      polygon: [],
+      ceilBottom,
+      openSky: false,
+    };
   };
   // The editor may keep "loose" rooms the walls no longer enclose, so rooms can overlap; the
   // smallest room containing the point is the most specific one.
@@ -311,7 +383,7 @@ function buildFloor(
     const slot = slotById.get(d.roomId) ?? fallback();
     const parts = deviceParts(d, {
       elev,
-      ceilBottom,
+      ceilBottom: slot.ceilBottom,
       offset: floor.offset,
       walls: wallById,
       roomPolygon: slot.polygon,
@@ -324,8 +396,11 @@ function buildFloor(
         entityId: d.entityId,
       }),
     );
+    // Under an open sky a ceiling fitting stands on a pole (a garden light).
+    const pole =
+      slot.openSky && deviceSpec(d).at === 'ceiling' ? poleUnder(parts.body.soup, elev) : null;
     // Inert details (canopy, bezel, stand...): new sibling nodes, never bound by the card.
-    for (const part of parts.details) {
+    for (const part of pole ? [...parts.details, pole] : parts.details) {
       slot.group.add(
         makeMesh(
           names.unique(`${name}_${part.name}`),
@@ -338,6 +413,81 @@ function buildFloor(
     }
   }
   return group;
+}
+
+function areaMaterial(mats: HouseMaterials, kind: OpenAreaKind): THREE.MeshStandardMaterial {
+  switch (kind) {
+    case 'garden':
+      return mats.garden;
+    case 'open_space':
+      return mats.paving;
+    case 'porch':
+      return mats.porchFloor;
+  }
+}
+
+/**
+ * Post footprints for a covered porch: one square post just inside each convex corner, except
+ * corners that rest on a wall (the wall carries the cover there).
+ */
+export function porchPosts(polygon: readonly Point[], walls: readonly Wall[]): Point[][] {
+  const poly = signedArea(polygon) < 0 ? [...polygon].reverse() : [...polygon];
+  const n = poly.length;
+  const posts: Point[][] = [];
+  const half = PORCH_POST_M / 2;
+  for (let i = 0; i < n; i++) {
+    const prev = poly[(i - 1 + n) % n]!;
+    const p = poly[i]!;
+    const next = poly[(i + 1) % n]!;
+    const turn = (p.x - prev.x) * (next.y - p.y) - (p.y - prev.y) * (next.x - p.x);
+    if (turn <= 1e-9) continue; // reflex or straight: no post
+    if (walls.some((w) => segmentDistance(p, w.a, w.b) <= w.thicknessM / 2 + 0.25)) continue;
+    const a = unit({ x: prev.x - p.x, y: prev.y - p.y });
+    const b = unit({ x: next.x - p.x, y: next.y - p.y });
+    const c = add(p, add(scale(a, PORCH_POST_M), scale(b, PORCH_POST_M)));
+    posts.push([
+      { x: c.x - half, y: c.y - half },
+      { x: c.x + half, y: c.y - half },
+      { x: c.x + half, y: c.y + half },
+      { x: c.x - half, y: c.y + half },
+    ]);
+  }
+  return posts;
+}
+
+function unit(v: Point): Point {
+  const l = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / l, y: v.y / l };
+}
+
+function segmentDistance(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+/** A thin pole from the ground up to the bottom of a device body. */
+function poleUnder(body: TriangleSoup, elev: number): DevicePart & { name: string } {
+  const g = body.toGeometry();
+  const box = g.boundingBox!;
+  g.dispose();
+  const cx = (box.min.x + box.max.x) / 2;
+  const cy = -(box.min.z + box.max.z) / 2;
+  const r = 0.03;
+  const soup = new TriangleSoup();
+  soup.prism(
+    [
+      { x: cx - r, y: cy - r },
+      { x: cx + r, y: cy - r },
+      { x: cx + r, y: cy + r },
+      { x: cx - r, y: cy + r },
+    ],
+    elev + ROOM_FLOOR_LIFT_M,
+    box.min.y,
+  );
+  return { name: 'Pole', soup, finish: 'casing' };
 }
 
 /** The room just beside the wall in direction n, else on the other side. */

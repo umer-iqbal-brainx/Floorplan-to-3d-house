@@ -59,6 +59,12 @@ const TOOL_ICONS: Record<Tool, ReactNode> = {
       <path d="M6 7.5h12M6 12h12M6 16.5h12" />
     </Svg>
   ),
+  area: (
+    <Svg>
+      <path d="M4 6l8-3 8 4-2 12H6z" strokeDasharray="2.5 2" />
+      <path d="M9 15c1-3 2-4 3-6 1 2 2 3 3 6" />
+    </Svg>
+  ),
   stairPoly: (
     <Svg>
       <path d="M5 4h10l4 6-4 10H5z" />

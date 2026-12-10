@@ -45,7 +45,7 @@ const PLACE_HINT: Record<DeviceMount | 'door' | 'cover', string> = {
 };
 
 /** Small segmented radio group. */
-function Choice<T extends string>(props: {
+export function Choice<T extends string>(props: {
   label: string;
   /** Undefined = none picked (a sensor saved before mounts). */
   value: T | undefined;

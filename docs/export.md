@@ -26,10 +26,13 @@ House
  ├─ Floor_0
  │   ├─ Structure_0        Wall_Ext_NN, Wall_Int_NN, Slab_0, Ceiling_0
  │   ├─ Room_<Label>       Floor_<Label>, Door_<Label>_NN, Window_<Label>_NN, Light_<Label>_NN
+ │   ├─ Room_<Area>        open area: Floor_<Area>, Cover_<Area> and Post_<Area>_NN (covered porch)
  │   └─ Stairs_0_1
  ├─ Floor_1 ...            (top floor under a hip or gable roof: Ceiling_Roof_NN instead of Ceiling_1)
  └─ Roof                   Roof_Surface, Roof_Gables (or one Roof mesh when flat)
 ```
+
+Open areas (garden, open space, porch) and the porch cover are described in `docs/open-areas.md`; the cover is left out with **Ceilings** off.
 
 Names are unique, ASCII `[A-Za-z0-9_]`, and avoid the substrings floor3d-card treats specially (see `docs/spikes/floor3d-card.md` rule 4). Door leaves are thin boxes in their closed position; the card finds the hinge from the leaf's bounding box, so there is no pivot node.
 

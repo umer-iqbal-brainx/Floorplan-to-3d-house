@@ -17,6 +17,7 @@ The **Device** tool (key `E`) places Home Assistant devices on the plan. They ar
 | Cover | none | `Cover_<Room>_NN`, 20 cm cube at 1.5 m | `color`: teal while `open`, `opening` or `closing` |
 | Door sensor | on its door | binds the door leaf `Door_<Room>_NN` (a double door has two) | `door` |
 
+- Devices can go in open areas (garden, open space, porch) like in rooms. Under an open sky a ceiling fitting stands on a 2.4 m pole (`_Pole`); under a porch cover it hangs under the cover (`docs/open-areas.md`).
 - Ceiling and floor devices belong to the smallest room under the click. Dragging one with Select moves it into the room it lands in; dropping it outside every room leaves it where it was.
 - Wall devices (`mount: 'wall'`, `wallId`) are placed by clicking on or next to a wall, on the room's side. They sit on that wall face, slide along walls when dragged, and follow the wall when it moves. If the wall is deleted they drop to the kind's other mount (a wall TV stands on the floor, a wall light goes to the ceiling); a switch, which only goes on walls, is removed.
 - The properties panel can switch a device between mounts (to a wall: the nearest wall within 2 m) and a light between bulb and tube.

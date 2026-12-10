@@ -59,6 +59,11 @@ export interface CanvasColors {
   deviceUnlinked: string;
   handle: string;
   handleStroke: string;
+  /**
+   * Open areas: a fill wash and an outline per kind (lawn green, paving stone, porch timber).
+   * Fixed, not tokens: they name materials, and they match the 3D model's surfaces.
+   */
+  area: Record<'garden' | 'open_space' | 'porch', { fill: string; stroke: string }>;
   imageOpacity: number;
   font: string;
 }
@@ -90,10 +95,17 @@ export function canvasColors(t: (name: TokenName) => string): CanvasColors {
     deviceUnlinked: t('graphite'),
     handle: t('sheet'),
     handleStroke: t('ink'),
+    area: AREA_COLORS,
     imageOpacity: Number.isFinite(opacity) ? opacity : 0.55,
     font: t('font'),
   };
 }
+
+const AREA_COLORS: CanvasColors['area'] = {
+  garden: { fill: 'rgba(127, 166, 90, 0.22)', stroke: '#4f7a32' },
+  open_space: { fill: 'rgba(150, 144, 134, 0.16)', stroke: '#6f6a61' },
+  porch: { fill: 'rgba(179, 140, 96, 0.2)', stroke: '#8a5f33' },
+};
 
 /** `#rrggbb` (or `#rgb`) with an alpha, or null for other colour syntaxes. */
 export function withAlpha(color: string, alpha: number): string | null {

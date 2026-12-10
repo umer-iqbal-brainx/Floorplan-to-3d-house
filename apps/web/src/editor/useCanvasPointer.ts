@@ -9,7 +9,8 @@ import type Konva from 'konva';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { moveDevice, syncDevices } from './devices';
 import { dist, sub } from './geom';
-import { doc, snapFor, snapVertexDrag, type Action, type EditorState } from './model';
+import { moveAreaVertex } from './areas';
+import { doc, snapAreaDrag, snapFor, snapVertexDrag, type Action, type EditorState } from './model';
 import { moveOpening } from './openings';
 import type { SnapResult } from './snap';
 import { moveStair } from './stairs';
@@ -24,6 +25,7 @@ const DRAG_PX = 3;
 export type Drag =
   | { kind: 'pan'; last: Point }
   | { kind: 'vertex'; from: Point; to: Point }
+  | { kind: 'areaVertex'; id: string; index: number; point: Point }
   | { kind: 'opening'; id: string; point: Point }
   | { kind: 'device'; id: string; point: Point }
   | { kind: 'stair'; id: string; start: Point; delta: Point }
@@ -74,6 +76,10 @@ function followDrag(
       const input = { point: raw, toleranceM: SNAP_PX / v.zoom, noSnap: alt };
       return { ...drag, to: snapVertexDrag(s, drag.from, input).point };
     }
+    case 'areaVertex': {
+      const input = { point: raw, toleranceM: SNAP_PX / v.zoom, noSnap: alt };
+      return { ...drag, point: snapAreaDrag(s, input).point };
+    }
     case 'opening':
     case 'device':
       return { ...drag, point: raw };
@@ -90,6 +96,8 @@ function commitDrag(drag: Drag, s: EditorState): Action | null {
   switch (drag.kind) {
     case 'vertex':
       return { type: 'moveVertex', from: drag.from, to: drag.to };
+    case 'areaVertex':
+      return { type: 'moveAreaVertex', id: drag.id, index: drag.index, point: drag.point };
     case 'opening':
       return { type: 'moveOpening', id: drag.id, point: drag.point };
     case 'device':
@@ -217,6 +225,13 @@ export function useCanvasPointer(opts: Options) {
       dispatch({ type: 'select', selection: { kind: 'vertex', point: v } });
       return start({ kind: 'vertex', from: v, to: v }, false);
     }
+    if (name === 'areaVertex') {
+      const [areaId = '', idx = ''] = id.split('|');
+      const index = Number(idx);
+      const corner = doc(state).plan.rooms.find((r) => r.id === areaId)?.polygon[index];
+      if (!corner) return start(pan, true);
+      return start({ kind: 'areaVertex', id: areaId, index, point: corner }, false);
+    }
     if (name === 'opening') {
       dispatch({ type: 'select', selection: { kind: 'opening', id } });
       return start({ kind: 'opening', id, point: raw }, false);
@@ -264,6 +279,7 @@ export function useCanvasPointer(opts: Options) {
   if (drag?.kind === 'opening') shown = syncDevices(moveOpening(shown, drag.id, drag.point));
   if (drag?.kind === 'device') shown = moveDevice(shown, drag.id, drag.point);
   if (drag?.kind === 'stair') shown = moveStair(shown, drag.id, drag.delta);
+  if (drag?.kind === 'areaVertex') shown = moveAreaVertex(shown, drag.id, drag.index, drag.point);
   const offset = drag?.kind === 'underlay' ? sub(d.offset, drag.delta) : d.offset;
 
   const cursorStyle =
