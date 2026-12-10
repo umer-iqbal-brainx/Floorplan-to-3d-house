@@ -102,6 +102,13 @@ Rules (all confirmed unless marked):
    - lowercase `room` (used by the unverified `room` type3d). `Room_` with a capital R does not match.
 5. **Y-up, metres.** Works with distances set for metres (camera near 0.1 / far 10000). Defaults assume centimetres: light `distance` defaults to 600 and the axes helper is 300 long. Always emit `light.distance`.
 6. Ceilings hide the room from the default top-down camera. The spike leaves `Ceiling_0` out. M3 needs a choice: no ceiling in the HA export, a level setup, or `hide` bindings (not verified).
+7. **Levels (one floor at a time).** From the v1.5.3 source (`_initobjects`, `_setVisibleLevel`, `_getLevelBar`):
+   - Every node whose name contains `lvl` + 3 digits goes into that level; the card then cuts the **first 6 characters** from the name. So the prefix must be at the very start: `lvl001Wall_Ext_01` becomes `Wall_Ext_01`. Bindings (`object_id`) use the name without the prefix.
+   - Every node, group or mesh, is moved into its level group. A node without the prefix goes to level 0, even when its parent has one, so a floor's whole subtree must carry the prefix.
+   - `initialLevel` picks the level shown on load (default `-1`, all). Only visible levels take clicks.
+   - A level button bar is drawn when there is more than one level, unless `hideLevelsMenu: 'yes'`. Each number button turns its level on or off (several can be on); the top button shows all.
+   - Our HA export (`HA_GLB_OPTIONS.levels`) prefixes each `Floor_N` subtree with its position from the bottom (`lvl000` = lowest floor). `House` and `Roof` stay unprefixed (level 0). Stairs sit in the floor they start from. The card config sets `initialLevel: 0` and `hideLevelsMenu: 'no'`.
+   - Checked on 2026-12-10 in the Docker Home Assistant (2026.11.3) with the two-floor fixture: the card opened on the ground floor only, the buttons switched floors, and a click on a first-floor light turned its entity on.
 
 ## Door rules (confirmed)
 
@@ -139,7 +146,7 @@ Measured with the test model:
 6. `binary_sensor.door_main` and `binary_sensor.door_kitchen` on/off rotate the doors to ±90 degrees and back to 0 about the measured hinges. With the committed YAML both doors swing into the room (`img/floor3d-on-open.png`).
 7. A door with its node origin at the hinge breaks as described in rule 1 (`img/floor3d-node-pivot-broken.png`).
 
-Not verified: HACS install, `object_groups`, `hinge`/`pane` options, sliding doors, multi-level models, the card in a visible (non-pane) browser tab, card behaviour on HA's newer sections views.
+Not verified: HACS install, `object_groups`, `hinge`/`pane` options, sliding doors, the card in a visible (non-pane) browser tab, card behaviour on HA's newer sections views.
 
 ## Reproduce
 

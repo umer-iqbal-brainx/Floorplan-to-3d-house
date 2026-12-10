@@ -36,13 +36,15 @@ Node names come from `packages/geometry` and are unchanged by M3 (hierarchy in `
 buildCardConfig(project, { modelPath: '/local/floorplan3d/<id>/home.glb?v=<version>' }) // or
 buildCardConfig(project, cardModelRef(project.id, version))                            // { path, objfile }
 toYaml(config)                         // YAML 1.1 safe ('yes', 'no', '#...' are quoted)
-HA_GLB_OPTIONS                         // { roof: false, ceilings: false }
+HA_GLB_OPTIONS                         // { roof: false, ceilings: false, levels: true }
 haProjectFolder(projectId)             // lowercased id, must match [a-z0-9_-]{1,64}
 cardModelRef(projectId, version?)      // { path: '/local/floorplan3d/<id>/', objfile: 'home.glb?v=...' }
 haModelUrl(projectId, version?)        // the same as one URL
 ```
 
 `buildCardConfig` builds the house with `HA_GLB_OPTIONS` to read node names and the bounding box. It is pure and synchronous (browser and Node). The GLB that goes with the config must be exported from the same project with `HA_GLB_OPTIONS`.
+
+**Floors as card levels.** With `levels: true` every node under `Floor_N` (the group included) starts with `lvlNNN`, its floor's position from the bottom (`lvl000` = lowest floor), in both the GLB and the OBJ. floor3d-card shows one level at a time with a button per floor and strips the 6-character prefix on load, so the YAML's `object_id`s are the plain names (spike rule 7). `House` and the empty `Roof` stay in level 0; stairs belong to the floor they start from. The app's own 3D viewer and **Download GLB** do not use the prefix.
 
 Output (`light` and `door` keys verified in the spike; `rotate` and `color` from the card source, checked in the Docker Home Assistant):
 
@@ -58,6 +60,8 @@ editModeNotifications: 'yes'
 click: 'yes'                     # a click on a device toggles its entity
 camera_position: {x, 'y', z}     # card frame, see below
 camera_target: {x, 'y', z}
+initialLevel: 0                  # opens on the lowest floor (-1 = all floors)
+hideLevelsMenu: 'no'             # one button per floor (shown when there are 2+ floors)
 entities:
   - entity: light.living_room
     type3d: light
@@ -101,7 +105,7 @@ README.txt                           install steps (see below)
 
 - `<project_id>` is the project UUID (always lowercase, matches `[a-z0-9_-]+`). Other ids are refused with 400 before anything is read.
 - `<version>` is the first 12 hex characters of the GLB's sha256, the same rule as the companion integration (M3-B), so a re-download after a change gets past Home Assistant's 31-day `/local` cache.
-- Every `object_id` in the YAML must exist as a node in the stored GLB. If not (a device was added or a room renamed after the export), the API answers **409** "Export the model again". 404: unknown project or no export yet.
+- Every `object_id` in the YAML must exist as a node in the stored GLB, compared after removing a leading `lvlNNN` level prefix (as the card does). An older export without prefixes still passes; it just has no floor buttons. If not (a device was added or a room renamed after the export), the API answers **409** "Export the model again". 404: unknown project or no export yet.
 - If the stored GLB has ceilings or a roof, the README says so (they hide the rooms from the card's camera).
 - The zip is deterministic: the same project and GLB give the same bytes.
 
@@ -122,9 +126,9 @@ Install floor3d-card (HACS, or the v.1.5.3 release JS as a dashboard resource), 
 
 ## Tests
 
-- `pnpm --filter @floorplan/ha-card test`: golden YAML, every `object_id` exists in the HA GLB, double door, unlinked and unverified kinds left out, camera, YAML quoting and a round trip through a YAML 1.1 parser.
+- `pnpm --filter @floorplan/ha-card test`: golden YAML, every `object_id` exists in the HA GLB once, on its own floor level, `initialLevel` and level menu, double door, unlinked and unverified kinds left out, camera, YAML quoting and a round trip through a YAML 1.1 parser.
 - `pnpm --filter @floorplan/web test`: device tool (`editor/devices.test.ts`: placing, linking, door sensors following and dying with their door, moving, undo, rescale, schema validity) and the download flow (`export/haPackage.test.ts`).
-- `pnpm --filter @floorplan/api test`: zip contents, determinism, pooled `Buffer` input, ceilings warning, stale export (`test/ha-package.test.ts`); endpoint 200 / 400 / 404 / 409 with real Postgres (`test/ha-package.e2e.test.ts`, needs Docker).
+- `pnpm --filter @floorplan/api test`: zip contents, determinism, pooled `Buffer` input, ceilings warning, stale export, level prefixes stripped before the check (`test/ha-package.test.ts`); endpoint 200 / 400 / 404 / 409 with real Postgres (`test/ha-package.e2e.test.ts`, needs Docker).
 
 ## Manual check with the Docker Home Assistant
 
@@ -147,5 +151,5 @@ The check ran in the hidden browser pane of the Claude app, where floor3d-card t
 - Covers get a placeholder mesh but no card binding (the card's `cover` keys are not verified). Numeric sensors (temperature, humidity) are not bound; the card's `text` type could show them later.
 - Wall fans, floor lamps and pedestal fans are not modelled: a fan spins about a vertical axis only, which is right for a ceiling fan.
 - Placeholders are plain boxes in the device colour; the card recolours or lights them, it does not swap in real models.
-- Several floors are stacked in one card; the top-down camera mostly shows the top floor.
+- Floors are card levels: the card opens on the lowest floor; each level button turns its floor on or off. Checked in the Docker Home Assistant on 2026-12-10.
 - `/local/` has no auth: anyone who can reach Home Assistant can fetch the model.

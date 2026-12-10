@@ -1,11 +1,11 @@
 ---
-diff_hash: 7245021c6f42d1ad4961b93df738f955bbbcbc2ba1cfe2612c7c517b1ac2f353
-reviewed_at: 2026-12-09T13:41:29Z
+diff_hash: ce7caaef428f50b5139d3a5ca7250597eeab946cebc25d1a563647b5afcd423d
+reviewed_at: 2026-12-10T09:19:58Z
 ---
 
 ## Summary
 
-Adds smart-home device reading to the AI floor plan pipeline. The extraction prompt (code and `docs/ai-extraction-prompt.md`), JSON output schema and zod raw schema gain a `devices` array (light, fan, ac, tv, switch, sensor, cover with mount, variant, label, confidence); old answers without devices still parse via `.default([])`. `rescale` and `toPlan` carry devices through to plan coordinates, the pass-2 overlay draws them as green dots, and `toPlanDoc` maps them to plan-schema `Device`s through a new `placeDevice` helper: room by point-in-polygon (else nearest centroid), mount validated against `DEVICE_MOUNTS`, wall-mounted devices snapped onto the nearest wall face within 0.5 m, with fallbacks to the kind's other mount or a drop for switches. The web draft summary counts devices. Stack: NestJS (`apps/api`) plus the React web app (`apps/web`). Scope: all changes (staged with `git add -A`). `tsc --noEmit` passes for both apps; `detection.mapping`, `detection.postprocess` (37 tests) and `draft.test.ts` (6 tests) pass. The previous review file is staged for deletion, so this is a fresh review.
+Stack: React (`apps/web/package.json`). `planRoomSync` no longer merges two same-name rooms on one floor into one HA area; the second gets a number (`Bedroom 2`). Adds a unit test and updates the HA docs, which now say floor3d-card levels were checked in the Docker Home Assistant on 2026-12-10 (a manual-check claim the reviewer cannot verify from the diff). `rooms.test.ts` passes (10/10). The previous review file is removed from the index as part of the new cycle.
 
 ## Findings
 
@@ -13,26 +13,22 @@ Adds smart-home device reading to the AI floor plan pipeline. The extraction pro
 
 ### High (0)
 
-### Medium (1)
-- **apps/api/src/detection/to-plan-doc.ts:220** — `placeDevice` picks the room and the wall side independently, so a wall-mounted device can end up on the face of the neighbouring room while `roomId` points at the other room. *(correctness)*
-  - status: resolved
-  - dev_reasoning: Fixed: the room is now picked from a probe point just in front of the chosen wall face, so room and side always agree. Test added for this exact case.
-  - ai_reasoning: Switches, TVs and AC units are usually drawn right on the wall line, so Claude's centre point often falls inside the wall thickness. Room polygons are inner corners, so such a point is in no room and the room comes from the nearest centroid. `nearestWallFace` then picks the side from the point's own sign relative to the centreline (only falling back to the room centroid when it is exactly 0). Example: wall (0,0)-(4,0), thickness 0.2, a small room A above (centroid y=1.55) and a large room B below (centroid y=-3). A switch at (2,-0.01) gets `roomId` A (nearest centroid) but is placed at y=-0.1, on B's face. The editor then shows a room A device hanging in room B. Fix: when the point is within half the wall thickness of the centreline (or on the side away from the chosen room), choose the side facing the chosen room's centroid; or choose the room after snapping, from the snapped position.
+### Medium (0)
 
-### Low (0)
+### Low (2)
+- **apps/web/src/ha/rooms.test.ts:125** — The new test only checks area names, not that each `Bedroom` room maps to its own area, which is the point of the fix (devices in the second bedroom must be assigned `bedroom 2`). *(test-coverage)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Removing the `areaOfRoom` change while keeping the naming loop would still pass. Add a device to each Bedroom in the fixture (or a small local fixture) and assert `plan.assign` gives them different areas.
+- **apps/web/src/ha/rooms.ts:136** — The number suffix depends on room order and is not checked against labels used later, so a room literally named `Bedroom 2` after two `Bedroom` rooms becomes `Bedroom 2 2`, and deleting or reordering a room shifts which room gets `Bedroom` vs `Bedroom 2` on the next push. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Nothing in HA is renamed or moved and entities with an area are skipped, so impact is cosmetic or a stale area left in HA. Reserving all base labels before numbering (two passes) would avoid the `Bedroom 2 2` case; order-stability could be noted in the doc comment if accepted.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deleted; previous review)
-- apps/api/src/detection/detection.service.ts
-- apps/api/src/detection/image.ts
-- apps/api/src/detection/postprocess.ts
-- apps/api/src/detection/prompt.ts
-- apps/api/src/detection/raw-schema.ts
-- apps/api/src/detection/to-plan-doc.ts
-- apps/api/src/detection/types.ts
-- apps/api/test/detection.mapping.test.ts
-- apps/api/test/detection.postprocess.test.ts
-- apps/api/test/fixtures/claude-two-rooms.json
-- apps/web/src/ai/draft.test.ts
-- apps/web/src/ai/draft.ts
-- docs/ai-extraction-prompt.md
+- apps/web/src/ha/rooms.ts
+- apps/web/src/ha/rooms.test.ts
+- docs/ha-connect.md
+- docs/ha-package.md
+- docs/spikes/floor3d-card.md
+- .code-reviews/brainx-review.md (deletion of previous review; not reviewed)

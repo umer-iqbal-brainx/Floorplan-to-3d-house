@@ -1,4 +1,11 @@
-import { buildHouse, twoFloorFixture } from '@floorplan/geometry';
+import {
+  buildExportScene,
+  buildHouse,
+  disposeObject,
+  levelPrefix,
+  stripLevelPrefix,
+  twoFloorFixture,
+} from '@floorplan/geometry';
 import type { Project } from '@floorplan/plan-schema';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
@@ -199,6 +206,41 @@ describe('buildCardConfig', () => {
     for (const e of config.entities) {
       expect(house.getObjectByName(e.object_id), e.object_id).toBeDefined();
     }
+  });
+
+  it('opens on the lowest floor with the level buttons shown', () => {
+    const config = buildCardConfig(fixture(), cardModelRef(PROJECT_ID));
+    expect(config.initialLevel).toBe(0);
+    expect(config.hideLevelsMenu).toBe('no');
+  });
+
+  it('finds each object_id once in the level-prefixed HA GLB, on its own floor', () => {
+    const project = richFixture();
+    const config = buildCardConfig(project, cardModelRef(PROJECT_ID));
+    const scene = buildExportScene(project, HA_GLB_OPTIONS);
+    // Node name as the card sees it -> level prefixes it was found under.
+    const seen = new Map<string, string[]>();
+    scene.traverse((o) => {
+      const name = stripLevelPrefix(o.name);
+      seen.set(name, [...(seen.get(name) ?? []), o.name.slice(0, o.name.length - name.length)]);
+    });
+    disposeObject(scene);
+    const levelOf = new Map<string, number>();
+    [...project.floors]
+      .sort((a, b) => a.index - b.index)
+      .forEach((f, level) => {
+        for (const d of f.plan.devices) if (d.entityId) levelOf.set(d.entityId, level);
+      });
+    const levels = new Set<number>();
+    for (const e of config.entities) {
+      const prefixes = seen.get(e.object_id);
+      expect(prefixes, e.object_id).toHaveLength(1);
+      const level = levelOf.get(e.entity)!;
+      expect(prefixes![0], e.object_id).toBe(levelPrefix(level));
+      levels.add(level);
+    }
+    // The fixture binds devices on both floors.
+    expect([...levels].sort()).toEqual([0, 1]);
   });
 
   it('binds lights to the placeholder and doors to their leaves', () => {

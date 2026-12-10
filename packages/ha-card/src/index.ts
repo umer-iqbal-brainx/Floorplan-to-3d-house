@@ -7,6 +7,7 @@ export {
   type Floor3dLightEntity,
   type Floor3dDoorEntity,
   type Vec3,
+  INITIAL_LEVEL,
   LIGHT_LUMENS,
   LIGHT_DISTANCE_M,
 } from './config.js';

@@ -15,6 +15,8 @@ import {
   formatBytes,
   twoFloorFixture,
   GLB_SCENE_NAME,
+  levelPrefix,
+  stripLevelPrefix,
   type ExportOptions,
 } from '../src/index.js';
 import { meshes, summarize } from './summary.js';
@@ -119,6 +121,48 @@ describe('exportGlb', () => {
     const raw = glbStats(await exportGlb(twoFloorFixture(), { weld: false }));
     expect(welded.triangleCount).toBe(raw.triangleCount);
     expect(welded.byteSize).toBeLessThan(raw.byteSize);
+  });
+});
+
+/** glTF node names in file order. */
+async function glbNames(project: Project, opts: ExportOptions = {}): Promise<string[]> {
+  const json = readGlbJson(await exportGlb(project, opts)) as { nodes: { name: string }[] };
+  return json.nodes.map((n) => n.name);
+}
+
+describe('exportGlb levels (floor3d-card)', () => {
+  it('prefixes every node under each floor with its level, lowest floor first', async () => {
+    const house = await roundTrip(twoFloorFixture(), { levels: true });
+    const floors = house.children.filter((c) => c.userData.role === 'floor');
+    expect(floors.map((f) => f.name)).toEqual(['lvl000Floor_0', 'lvl001Floor_1']);
+    floors.forEach((floor, level) => {
+      floor.traverse((o) => expect(o.name.startsWith(levelPrefix(level))).toBe(true));
+    });
+    // Stairs belong to the floor they start from.
+    expect(floors[0]!.getObjectByName('lvl000Stairs_0_1')).toBeDefined();
+    // House-level nodes have no prefix: the card puts them in level 0.
+    expect(house.name).toBe('House');
+    expect(house.children.find((c) => c.userData.role === 'roof')?.name).toBe('Roof');
+  });
+
+  it('gives the plain names back, still unique, once the card strips the prefix', async () => {
+    const plain = await glbNames(twoFloorFixture());
+    const leveled = await glbNames(twoFloorFixture(), { levels: true });
+    expect(leveled).not.toEqual(plain);
+    expect(leveled.map(stripLevelPrefix)).toEqual(plain);
+    expect(new Set(plain).size).toBe(plain.length);
+  });
+
+  it('is off by default, so the app viewer and plain exports keep their names', async () => {
+    expect((await glbNames(twoFloorFixture())).some((n) => /^lvl\d{3}/.test(n))).toBe(false);
+  });
+
+  it('only strips a leading 3-digit prefix', () => {
+    expect(stripLevelPrefix('lvl012Wall_01')).toBe('Wall_01');
+    expect(stripLevelPrefix('Wall_lvl012')).toBe('Wall_lvl012');
+    expect(stripLevelPrefix('lvl12Wall')).toBe('lvl12Wall');
+    expect(levelPrefix(7)).toBe('lvl007');
+    expect(() => levelPrefix(1000)).toThrow(/out of range/);
   });
 });
 

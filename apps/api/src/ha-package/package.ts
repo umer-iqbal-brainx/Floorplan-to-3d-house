@@ -3,7 +3,7 @@
  * `/config/www/floorplan3d/<project_id>/`, the floor3d-card YAML and install steps.
  * Pure: no I/O, so it is tested without a database or MinIO.
  */
-import { exportObj, readGlbJson } from '@floorplan/geometry';
+import { exportObj, readGlbJson, stripLevelPrefix } from '@floorplan/geometry';
 import {
   buildCardConfig,
   cardModelRef,
@@ -43,10 +43,13 @@ function glbJson(glb: Uint8Array): unknown {
   return readGlbJson(new Uint8Array(glb).buffer);
 }
 
-/** glTF node names in a GLB. */
+/**
+ * glTF node names in a GLB as floor3d-card sees them: a leading `lvlNNN` level prefix is
+ * removed, as the card does when it loads the model.
+ */
 export function glbNodeNames(glb: Uint8Array): Set<string> {
   const json = glbJson(glb) as { nodes?: { name?: string }[] };
-  return new Set((json.nodes ?? []).flatMap((n) => (n.name ? [n.name] : [])));
+  return new Set((json.nodes ?? []).flatMap((n) => (n.name ? [stripLevelPrefix(n.name)] : [])));
 }
 
 /** ASCII file-name slug of the project name, `home` if nothing is left. */

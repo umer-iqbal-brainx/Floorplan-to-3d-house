@@ -496,6 +496,22 @@
   color: var(--fp-color-primary);
 }
 
+/* "Sync floors and rooms": a checkbox with a wrapping hint under its label. */
+.ha-check {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.ha-check input {
+  margin-top: 2px;
+  flex: none;
+}
+
+.ha-check small {
+  display: block;
+  margin-top: 2px;
+}
+
 /* Push steps: a real sequence, drawn as a dimension line with a station per step. */
 .ha-steps {
   display: flex;
