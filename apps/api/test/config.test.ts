@@ -13,7 +13,15 @@ describe('loadConfig', () => {
   it('applies defaults', () => {
     const config = loadConfig(valid);
     expect(config.port).toBe(3000);
+    expect(config.host).toBe('127.0.0.1');
     expect(config.minio).toMatchObject({ port: 9000, useSSL: false, bucket: 'floorplan' });
+  });
+
+  it('takes HOST when set', () => {
+    expect(loadConfig({ ...valid, HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
+    expect(loadConfig({ ...valid, HOST: ' ' }).host).toBe('127.0.0.1');
+    expect(loadConfig({ ...valid, HOST: '::1' }).host).toBe('::1');
+    expect(() => loadConfig({ ...valid, HOST: '127.0.0.l' })).toThrow(/HOST/);
   });
 
   it('parses numbers and booleans from strings', () => {

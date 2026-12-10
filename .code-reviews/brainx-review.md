@@ -1,21 +1,20 @@
 ---
-diff_hash: 9e4e5c2fadb008c9620e19081f036f6b049eb83927c630b7e76b621025220ad3
-reviewed_at: 2026-12-10T14:17:10Z
+diff_hash: bb3d4d88e1b80415bf92bfd768b7d119fc3ce23221c4aeeb7d3d106e4580c00b
+reviewed_at: 2026-12-10T15:22:11Z
 ---
 
 ## Summary
 
-Stack: NestJS (apps/api, `@nestjs/core`) detection module, plus the prompt doc. Scope: all changes (staged with `git add -A`; the local `.claude/launch.json` change was set aside first so it is not part of this commit). Fresh review: no review file was present on `dev`.
+Stack: NestJS (apps/api, `@nestjs/core`). Scope: all changes (option b; everything already staged with `git add -A`). Fresh review: the previous `brainx-review.md` (for e7c293b) is staged as deleted, so no prior findings carry over.
 
-The AI floor plan reading now also finds open areas: gardens, open spaces and porches.
-- Prompt (`docs/ai-extraction-prompt.md`, mirrored in `prompt.ts`): a new "Open areas" section lists the labels for each kind, asks for the outline as drawn, says never to add walls for fences, railings or paving edges, and asks whether a porch is covered. Pass 2 is told to keep open areas and never add walls around them.
-- Output schema: rooms get `kind` (`room`, `garden`, `open_space`, `porch`) and `covered` (boolean or null).
-- Raw parse: both fields default (`room`, `null`), so answers from before this change still parse as walled rooms.
-- Mapping: a non-`room` kind becomes `openKind`; `covered: true` is kept only for a porch (the plan schema allows a cover only on a porch), so the draft always passes `PlanDocSchema`.
+Fixes the Critical item from `docs/security/ha-token-review.md`: the API listened on `0.0.0.0`, so anyone on the LAN could send spoofed headers past `SameOriginGuard` and read the decrypted HA token.
+- `config.ts`: new `HOST` env value, blank or unset becomes `127.0.0.1`; exposed as `AppConfig.host`.
+- `main.ts`: `app.listen(config.port, config.host)` instead of the hardcoded `'0.0.0.0'`.
+- `Dockerfile`: runtime image sets `HOST=0.0.0.0` so the web container can reach the API on the compose network; compose still publishes the port on `127.0.0.1` only (checked `infra/docker-compose.yml:89`, and compose does not override `HOST`).
+- `.env.example`, `docs/ha-connect.md`, `docs/security/ha-token-review.md`: document the default and mark the finding fixed.
+- Tests: default `127.0.0.1`, explicit `0.0.0.0`, whitespace falls back to default.
 
-Checks run: `pnpm test` (all packages; api 111 passed, including new open-area mapping and prompt tests and the doc-vs-code drift test), `pnpm typecheck` clean, `pnpm lint` clean apart from the existing warning in `apps/web/src/editor/keys.ts`.
-
-Checked and found fine: the editor keeps open areas on wall edits (`withRooms` leaves rooms with `openKind` alone), so AI open areas are not dropped when the draft loads; devices in an open area still get a room through `roomAt`. Not verified: a real Claude run on a plan with a garden or porch (prompt quality is untested end to end).
+Checked for regressions: e2e tests already listen on `127.0.0.1`; the Vite dev proxy targets `http://localhost:<port>`, which still connects on Node 20+ (happy eyeballs falls back from `::1` to `127.0.0.1`). The fix is correct for the documented run modes. Two Low items remain.
 
 ## Findings
 
@@ -25,14 +24,22 @@ Checked and found fine: the editor keeps open areas on wall edits (`withRooms` l
 
 ### Medium (0)
 
-### Low (0)
+### Low (2)
+- **apps/api/Dockerfile:20** — The image bakes in `HOST=0.0.0.0`, so the API is only loopback-safe when run through `infra/docker-compose.yml`. Running the image any other way (`docker run -p 3000:3000 ...`, another compose file, a cloud host) publishes it on all interfaces and reopens the token-read hole the security review describes. The docs warn against `HOST=0.0.0.0` "outside Docker" but say nothing about publishing this image's port beyond loopback. *(security)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Low because the app is documented as local Docker only and compose is the supported path. Fix by adding one sentence to `docs/ha-connect.md` (and the Dockerfile comment) saying the image must only be published on `127.0.0.1`, e.g. `-p 127.0.0.1:3000:3000`.
+- **apps/api/src/config.ts:11** — `HOST` accepts any string. A typo (e.g. `127.0.0.l` or a hostname that does not resolve) passes config validation and only fails later at `app.listen` with a raw `ENOTFOUND`/`EADDRNOTAVAIL`, unlike the other env values, which fail in `loadConfig` with a clear message. *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Boot still fails, so no silent misbehavior, hence Low. Optional fix: refine with `net.isIP(v) !== 0 || v === 'localhost'` (or `z.union([z.ipv4(), z.ipv6(), z.literal('localhost')])`) before the default transform.
 
 ## Reviewed files
-- apps/api/src/detection/postprocess.ts
-- apps/api/src/detection/prompt.ts
-- apps/api/src/detection/raw-schema.ts
-- apps/api/src/detection/to-plan-doc.ts
-- apps/api/src/detection/types.ts
-- apps/api/test/detection.mapping.test.ts
-- apps/api/test/detection.postprocess.test.ts
-- docs/ai-extraction-prompt.md
+- apps/api/.env.example
+- apps/api/Dockerfile
+- apps/api/src/config.ts
+- apps/api/src/main.ts
+- apps/api/test/config.test.ts
+- docs/ha-connect.md
+- docs/security/ha-token-review.md
+- .code-reviews/brainx-review.md (deletion of the previous review only, not reviewed)

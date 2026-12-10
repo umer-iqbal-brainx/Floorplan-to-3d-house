@@ -1,8 +1,19 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import { parseVaultKey } from './ha/vault.crypto.js';
 
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /**
+   * Address to listen on. Loopback by default: the app has no login and the HA vault hands out
+   * the decrypted token, so the API must not be reachable from the network. The Docker image sets
+   * 0.0.0.0 (the port is published on 127.0.0.1 only).
+   */
+  HOST: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? v.trim() : '127.0.0.1'))
+    .refine((v) => isIP(v) !== 0 || v === 'localhost', 'Expected an IP address or localhost'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   MINIO_ENDPOINT: z.string().min(1),
   MINIO_PORT: z.coerce.number().int().min(1).max(65535).default(9000),
@@ -59,6 +70,8 @@ const EnvSchema = z.object({
 
 export interface AppConfig {
   port: number;
+  /** Listen address (HOST, default 127.0.0.1). */
+  host: string;
   databaseUrl: string;
   minio: {
     endPoint: string;
@@ -95,6 +108,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const e = result.data;
   return {
     port: e.PORT,
+    host: e.HOST,
     databaseUrl: e.DATABASE_URL,
     minio: {
       endPoint: e.MINIO_ENDPOINT,

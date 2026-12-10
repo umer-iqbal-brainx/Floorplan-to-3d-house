@@ -16,6 +16,9 @@ RUN pnpm --filter @floorplan/api... build \
 
 FROM node:24-alpine
 ENV NODE_ENV=production
+# Inside the container only. Publish the port on loopback only (compose does: 127.0.0.1:3000:3000);
+# never `-p 3000:3000`, which would let the network read the HA token (docs/ha-connect.md).
+ENV HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=node:node /out/package.json ./
 COPY --from=build --chown=node:node /out/node_modules ./node_modules

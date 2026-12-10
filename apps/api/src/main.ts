@@ -9,4 +9,4 @@ const app = await NestFactory.create<NestExpressApplication>(AppModule, APP_OPTI
 configureApp(app);
 app.enableShutdownHooks();
 const config = app.get<AppConfig>(APP_CONFIG);
-await app.listen(config.port, '0.0.0.0');
+await app.listen(config.port, config.host);
