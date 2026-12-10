@@ -21,7 +21,7 @@ interface Props {
   floorId: string;
   hasUnderlay: boolean;
   /** Entity ids linked on the other floors. */
-  linkedElsewhere: ReadonlySet<string>;
+  linkedElsewhere: ReadonlyMap<string, string>;
 }
 
 export function PropertiesPanel(props: Props) {

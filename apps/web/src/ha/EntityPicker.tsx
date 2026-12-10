@@ -8,6 +8,7 @@ import {
   groupEntities,
   matchesQuery,
 } from './entities';
+import { type LinkStep, type LinkedTo, linkStep } from './linking';
 import { suggestEntities } from './suggest';
 import { useHa } from './useHa';
 import './ha.css';
@@ -25,7 +26,16 @@ export interface EntityPickerProps {
    * ids other devices already link.
    */
   suggest?: { roomLabel: string | null; taken: ReadonlySet<string> };
+  /** Entities other devices already link, with where: shown as "Linked to ...". */
+  linked?: ReadonlyMap<string, LinkedTo>;
+  /**
+   * Moves a link from another device on this floor to this one (one undo step). Without it,
+   * picking an entity linked on this floor only links it here too.
+   */
+  onMove?(entityId: string): void;
 }
+
+export type { LinkedTo };
 
 const PLACEHOLDER: Record<DeviceKind, string> = {
   light: 'light.kitchen',
@@ -56,8 +66,16 @@ const MAX_OPTIONS = 200;
  * grouped by area, with friendly names. Without a connection it is a plain entity id field.
  * Any valid typed id is accepted, so a link can point at an entity HA does not show yet.
  */
-export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPickerProps) {
-  const { status, entities } = useHa();
+export function EntityPicker({
+  kind,
+  value,
+  onChange,
+  id,
+  suggest,
+  linked,
+  onMove,
+}: EntityPickerProps) {
+  const { status, entities, client } = useHa();
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
   const listId = `${autoId}-list`;
@@ -68,6 +86,15 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
   /** The user moved the highlight with the arrows or the mouse since the list opened. */
   const [chose, setChose] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** An entity linked to another device, waiting for "Move link" or "Cancel". */
+  const [confirm, setConfirm] = useState<
+    (Extract<LinkStep, { kind: 'ask' }> & { entityId: string }) | null
+  >(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  // The question takes focus (its first button), so keyboard and screen reader users get it.
+  useEffect(() => {
+    confirmRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [confirm]);
   const listRef = useRef<HTMLDivElement>(null);
 
   const connected = status.state === 'connected' && entities.list !== null;
@@ -113,12 +140,16 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
     el?.scrollIntoView({ block: 'nearest' });
   }, [active, showList]);
 
-  const pick = (e: HaEntity) => {
+  /** Links `entityId`, or first asks when another device already links it. */
+  const choose = (entityId: string) => {
     setQuery(null);
     setOpen(false);
     setError(null);
-    if (e.entityId !== value) onChange(e.entityId);
+    const step = linkStep(entityId, value, linked, onMove !== undefined);
+    if (step.kind === 'link') onChange(entityId);
+    else if (step.kind === 'ask') setConfirm({ ...step, entityId });
   };
+  const pick = (e: HaEntity) => choose(e.entityId);
 
   /** Commits typed text: empty unlinks, a valid id links, anything else shows an error. */
   const commitTyped = () => {
@@ -134,9 +165,7 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
       setError(`Not an entity id. Use domain.name, like ${PLACEHOLDER[kind]}.`);
       return;
     }
-    setQuery(null);
-    setError(null);
-    if (typed !== value) onChange(typed);
+    choose(typed);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -185,6 +214,7 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
         : `${all.length} ${KIND_HINT[kind]} in Home Assistant. Type to search, or enter an id.`
       : `Home Assistant has no ${KIND_HINT[kind]}. Enter an id to link one later.`;
     if (value && !current) hint = 'Not found in Home Assistant. Check the id.';
+    if (entities.error) hint = `Could not refresh the list: ${entities.error.message}`;
   } else if (status.state === 'connecting' || status.state === 'loading' || entities.loading) {
     hint = 'Loading entities from Home Assistant...';
   } else {
@@ -242,9 +272,71 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
           </svg>
         </button>
       ) : null}
-      <p id={hintId} className="ha-picker-hint" data-error={error !== null} aria-live="polite">
-        {error ?? hint}
-      </p>
+      <div className="ha-picker-hintrow">
+        <p id={hintId} className="ha-picker-hint" data-error={error !== null} aria-live="polite">
+          {error ?? hint}
+        </p>
+        {status.state === 'connected' ? (
+          <button
+            type="button"
+            className="btn btn-quiet ha-picker-refresh"
+            disabled={entities.loading}
+            aria-busy={entities.loading}
+            title="Load the entity list from Home Assistant again"
+            onClick={() => void client.refreshEntities()}
+          >
+            {entities.loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+        ) : null}
+      </div>
+      {confirm ? (
+        <div
+          ref={confirmRef}
+          className="ha-confirm"
+          role="alertdialog"
+          aria-labelledby={`${autoId}-confirm`}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.stopPropagation();
+            setConfirm(null);
+          }}
+        >
+          <p id={`${autoId}-confirm`} className="ha-confirm-text">
+            <strong>{confirm.entityId}</strong> is linked to {confirm.to.label}.{' '}
+            {confirm.move
+              ? 'Move the link to this device?'
+              : 'Unlink it there first, or link it here too.'}
+          </p>
+          <div className="ha-confirm-actions">
+            {confirm.move && onMove ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  onMove(confirm.entityId);
+                  setConfirm(null);
+                }}
+              >
+                Move link
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  onChange(confirm.entityId);
+                  setConfirm(null);
+                }}
+              >
+                Link here too
+              </button>
+            )}
+            <button type="button" className="btn btn-quiet" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       {offer && !showList ? (
         <div className="ha-suggest">
           <span className="ha-suggest-text">
@@ -281,6 +373,7 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
               </p>
               {g.entities.map((e) => {
                 const i = flat.indexOf(e);
+                const to = e.entityId === value ? undefined : linked?.get(e.entityId);
                 return (
                   <div
                     key={e.entityId}
@@ -288,6 +381,7 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
                     role="option"
                     aria-selected={e.entityId === value}
                     data-active={i === active}
+                    data-linked={to ? true : undefined}
                     className="ha-picker-option"
                     onMouseDown={(ev) => ev.preventDefault()}
                     onMouseEnter={() => {
@@ -296,7 +390,10 @@ export function EntityPicker({ kind, value, onChange, id, suggest }: EntityPicke
                     }}
                     onClick={() => pick(e)}
                   >
-                    <span className="ha-picker-name">{e.name}</span>
+                    <span className="ha-picker-name">
+                      {e.name}
+                      {to ? <span className="ha-picker-tag">Linked to {to.label}</span> : null}
+                    </span>
                     <span className="ha-picker-meta">
                       {e.entityId}
                       {e.areaName ? null : <span className="sr-only">, {NO_AREA}</span>}

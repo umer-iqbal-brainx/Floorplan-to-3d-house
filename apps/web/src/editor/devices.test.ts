@@ -397,4 +397,20 @@ describe('wall, ceiling and floor mounts', () => {
     run({ type: 'undo' });
     expect(plan(get()).devices.map((d) => d.entityId)).toEqual([null, null]);
   });
+
+  it('moves a link from one device to another in one undo step', () => {
+    const { run, click, get } = setup();
+    run({ type: 'setTool', tool: 'device' }, click(2, 2), click(6, 2));
+    const [a, b] = plan(get()).devices;
+    run({ type: 'setDeviceEntity', id: a!.id, entityId: 'light.kitchen' });
+    run({ type: 'moveDeviceEntity', id: b!.id, entityId: 'light.kitchen' });
+    expect(plan(get()).devices.map((d) => d.entityId)).toEqual([null, 'light.kitchen']);
+    run({ type: 'undo' });
+    expect(plan(get()).devices.map((d) => d.entityId)).toEqual(['light.kitchen', null]);
+    // Invalid ids and unknown devices change nothing.
+    run({ type: 'moveDeviceEntity', id: b!.id, entityId: 'Not An Id' });
+    run({ type: 'moveDeviceEntity', id: 'nope', entityId: 'light.kitchen' });
+    expect(plan(get()).devices.map((d) => d.entityId)).toEqual(['light.kitchen', null]);
+    expect(valid(get())).toBe(true);
+  });
 });

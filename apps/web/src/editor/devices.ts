@@ -398,6 +398,22 @@ export function setDeviceEntity(plan: PlanDoc, id: string, entityId: string | nu
   };
 }
 
+/**
+ * Links `entityId` to device `id` and unlinks it from every other device on the plan, as one
+ * edit (one undo step): moving a link from one device to another.
+ */
+export function moveDeviceEntity(plan: PlanDoc, id: string, entityId: string): PlanDoc {
+  if (!HA_ENTITY_ID.test(entityId) || !plan.devices.some((d) => d.id === id)) return plan;
+  let changed = false;
+  const devices = plan.devices.map((d) => {
+    const next = d.id === id ? entityId : d.entityId === entityId ? null : d.entityId;
+    if (next === d.entityId) return d;
+    changed = true;
+    return { ...d, entityId: next };
+  });
+  return changed ? { ...plan, devices } : plan;
+}
+
 /** Link several devices at once (one undo step). Invalid ids and unknown devices are ignored. */
 export function setDeviceEntities(plan: PlanDoc, links: ReadonlyMap<string, string>): PlanDoc {
   let changed = false;

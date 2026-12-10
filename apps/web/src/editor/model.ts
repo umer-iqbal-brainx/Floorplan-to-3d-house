@@ -20,6 +20,7 @@ import {
   placeDevice,
   setDeviceEntity,
   setDeviceEntities,
+  moveDeviceEntity,
   setDeviceMount,
   setDeviceVariant,
   syncDevices,
@@ -135,6 +136,7 @@ export type Action =
   | { type: 'moveDevice'; id: string; point: Point }
   | { type: 'setDeviceEntity'; id: string; entityId: string | null }
   | { type: 'setDeviceEntities'; links: ReadonlyMap<string, string> }
+  | { type: 'moveDeviceEntity'; id: string; entityId: string }
   | { type: 'setWallDefaults'; props: Partial<WallProps> }
   | { type: 'click'; input: PointerInput }
   | { type: 'finish' }
@@ -298,6 +300,8 @@ function reduceInner(s: EditorState, a: Action, ctx: Ctx): EditorState {
       return commitPlan(s, ctx, setDeviceEntity(plan(s), a.id, a.entityId));
     case 'setDeviceEntities':
       return commitPlan(s, ctx, setDeviceEntities(plan(s), a.links));
+    case 'moveDeviceEntity':
+      return commitPlan(s, ctx, moveDeviceEntity(plan(s), a.id, a.entityId));
     case 'setWallDefaults':
       return { ...s, wallProps: { ...s.wallProps, ...a.props } };
     case 'click':

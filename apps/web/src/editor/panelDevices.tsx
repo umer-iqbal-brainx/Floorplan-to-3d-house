@@ -9,7 +9,7 @@ import {
   type PlanDoc,
 } from '@floorplan/plan-schema';
 import { useId, useMemo } from 'react';
-import { EntityPicker } from '../ha';
+import { EntityPicker, type LinkedTo } from '../ha';
 import {
   DEVICE_KINDS,
   DEVICE_LABEL,
@@ -131,8 +131,8 @@ export function DeviceKindPicker(props: {
 export function DeviceSection(props: {
   device: Device;
   plan: PlanDoc;
-  /** Entity ids linked on the other floors. */
-  linkedElsewhere: ReadonlySet<string>;
+  /** Entity ids linked on the other floors -> floor name. */
+  linkedElsewhere: ReadonlyMap<string, string>;
   dispatch: Dispatch;
 }) {
   const { device: d, plan, linkedElsewhere, dispatch } = props;
@@ -145,12 +145,28 @@ export function DeviceSection(props: {
     () => ({
       roomLabel: room?.label ?? null,
       taken: new Set([
-        ...linkedElsewhere,
+        ...linkedElsewhere.keys(),
         ...plan.devices.flatMap((x) => (x.id !== d.id && x.entityId ? [x.entityId] : [])),
       ]),
     }),
     [room?.label, plan.devices, d.id, linkedElsewhere],
   );
+  // Where each entity is already linked, for the picker's "Linked to ..." tags.
+  const linked = useMemo(() => {
+    const out = new Map<string, LinkedTo>();
+    for (const [entityId, floorName] of linkedElsewhere) {
+      out.set(entityId, { label: `a device on ${floorName || 'another floor'}`, here: false });
+    }
+    for (const x of plan.devices) {
+      if (x.id === d.id || !x.entityId) continue;
+      const r = plan.rooms.find((rr) => rr.id === x.roomId)?.label.trim();
+      out.set(x.entityId, {
+        label: `${DEVICE_LABEL[x.kind]}${r ? ` in ${r}` : ''}`,
+        here: true,
+      });
+    }
+    return out;
+  }, [plan.devices, plan.rooms, d.id, linkedElsewhere]);
   return (
     <Panel title={DEVICE_LABEL[d.kind]}>
       <Row label="Type">
@@ -195,9 +211,11 @@ export function DeviceSection(props: {
           kind={d.kind}
           value={d.entityId ?? undefined}
           suggest={suggest}
+          linked={linked}
           onChange={(entityId) =>
             dispatch({ type: 'setDeviceEntity', id: d.id, entityId: entityId ?? null })
           }
+          onMove={(entityId) => dispatch({ type: 'moveDeviceEntity', id: d.id, entityId })}
         />
       </div>
       <p className="pe-hint">

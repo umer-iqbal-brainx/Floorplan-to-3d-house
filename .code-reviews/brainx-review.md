@@ -1,11 +1,11 @@
 ---
-diff_hash: ce7caaef428f50b5139d3a5ca7250597eeab946cebc25d1a563647b5afcd423d
-reviewed_at: 2026-12-10T09:19:58Z
+diff_hash: b076acda8f494d4c9f26d7b63763b04be61735ba8c869d32c2019d42fd522c8d
+reviewed_at: 2026-12-10T10:39:05Z
 ---
 
 ## Summary
 
-Stack: React (`apps/web/package.json`). `planRoomSync` no longer merges two same-name rooms on one floor into one HA area; the second gets a number (`Bedroom 2`). Adds a unit test and updates the HA docs, which now say floor3d-card levels were checked in the Docker Home Assistant on 2026-12-10 (a manual-check claim the reviewer cannot verify from the diff). `rooms.test.ts` passes (10/10). The previous review file is removed from the index as part of the new cycle.
+Stack: React (`apps/web/package.json`). The entity picker now shows where an entity is already linked ("Linked to Light in Kitchen" / "a device on Ground floor"), asks before reusing a linked entity, and offers "Move link" (new `moveDeviceEntity` action, one undo step) for links on the same floor. `linkedElsewhere` changes from a `Set` of entity ids to a `Map` of entity id -> floor name across the editor. The picker also gets a Refresh button and shows entity refresh errors. Three dev launch configs are added to `.claude/launch.json`. `tsc --noEmit` passes for `apps/web`; `devices.test.ts` and `src/ha` tests pass (67/67). The previous review file is removed from the index as part of the new cycle. Re-review (2026-12-10T10:39:05Z): the picker's link decision now lives in a pure, tested `linkStep()` (`src/ha/linking.ts`), the confirm prompt takes focus and closes on Escape, and the formatting nits are gone; the hard-coded paths in `.claude/launch.json` are unchanged.
 
 ## Findings
 
@@ -13,22 +13,40 @@ Stack: React (`apps/web/package.json`). `planRoomSync` no longer merges two same
 
 ### High (0)
 
-### Medium (0)
+### Medium (2)
+- **.claude/launch.json:89** — The new `app-api` and `app-web` configs hard-code `cd /Users/brainxtechnologies/testing_projects/FloorPlan_to_3D_House_POC`, a single developer's home path that also points at the main checkout rather than the current worktree. *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Re-review: unchanged. Lines 89 and 99 still `cd` into the main checkout under one developer's home path. Every existing entry in this file runs relative to the repo (`pnpm --filter ...`). On any other machine these two configs fail, and from a worktree they silently start the main checkout's code instead of the branch under test. Use the same relative form as `levels-web`, or keep these configs out of the committed file.
+- **apps/web/src/ha/EntityPicker.tsx:296** — The "already linked" prompt uses `role="alertdialog"` but focus stays in the input and the prompt is not in a live region, so keyboard and screen reader users get no announcement and must tab to find "Move link"; Escape does not cancel it. *(accessibility)*
+  - status: fixed
+  - dev_reasoning: N/A
+  - ai_reasoning: Fixed. A `useEffect` on `confirm` now focuses the dialog's first button (`confirmRef` -> "Move link" or "Link here too") when the prompt opens, and the dialog's `onKeyDown` handles Escape as Cancel (with `stopPropagation` so the editor does not also react).
 
 ### Low (2)
-- **apps/web/src/ha/rooms.test.ts:125** — The new test only checks area names, not that each `Bedroom` room maps to its own area, which is the point of the fix (devices in the second bedroom must be assigned `bedroom 2`). *(test-coverage)*
-  - status: open
+- **apps/web/src/ha/EntityPicker.tsx:144** — The new confirm / "Move link" flow has no component test; only the reducer (`moveDeviceEntity`) is covered. *(test-coverage)*
+  - status: fixed
   - dev_reasoning: N/A
-  - ai_reasoning: Removing the `areaOfRoom` change while keeping the naming loop would still pass. Add a device to each Bedroom in the fixture (or a small local fixture) and assert `plan.assign` gives them different areas.
-- **apps/web/src/ha/rooms.ts:136** — The number suffix depends on room order and is not checked against labels used later, so a room literally named `Bedroom 2` after two `Bedroom` rooms becomes `Bedroom 2 2`, and deleting or reordering a room shifts which room gets `Bedroom` vs `Bedroom 2` on the next push. *(correctness)*
-  - status: open
+  - ai_reasoning: Fixed. The branching moved into the pure `linkStep()` in `apps/web/src/ha/linking.ts`, which `choose()` now calls for both picked and typed ids. `linking.test.ts` covers same entity (none), free entity (link), same floor with move (ask, move), other floor and no `onMove` (ask, link here too). Only the thin button wiring stays untested, which is acceptable.
+- **apps/web/src/ha/AutoLinkButton.tsx:26** — The new ternary is formatted unlike the rest of the file (`() => (list` with a hanging `? ... : ...`), and `.claude/launch.json` loses its trailing newline. *(style)*
+  - status: fixed
   - dev_reasoning: N/A
-  - ai_reasoning: Nothing in HA is renamed or moved and entities with an area are skipped, so impact is cosmetic or a stale area left in HA. Reserving all base labels before numbering (two passes) would avoid the `Bedroom 2 2` case; order-stability could be noted in the doc comment if accepted.
+  - ai_reasoning: Fixed. The memo is now a block body with an early `if (!list) return ...`, matching the file's style, and `.claude/launch.json` ends with a newline again.
 
 ## Reviewed files
-- apps/web/src/ha/rooms.ts
-- apps/web/src/ha/rooms.test.ts
-- docs/ha-connect.md
-- docs/ha-package.md
-- docs/spikes/floor3d-card.md
-- .code-reviews/brainx-review.md (deletion of previous review; not reviewed)
+- .claude/launch.json
+- .code-reviews/brainx-review.md (deleted previous review, not reviewed)
+- apps/web/src/editor/PlanEditor.tsx
+- apps/web/src/editor/PropertiesPanel.tsx
+- apps/web/src/editor/devices.test.ts
+- apps/web/src/editor/devices.ts
+- apps/web/src/editor/model.ts
+- apps/web/src/editor/panelDevices.tsx
+- apps/web/src/editor/panelTools.tsx
+- apps/web/src/ha/AutoLinkButton.tsx
+- apps/web/src/ha/EntityPicker.tsx
+- apps/web/src/ha/ha.css
+- apps/web/src/ha/index.ts
+- apps/web/src/ha/linking.test.ts
+- apps/web/src/ha/linking.ts
+- apps/web/src/projects/ProjectWorkspace.tsx

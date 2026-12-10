@@ -14,18 +14,18 @@ export function AutoLinkButton({
   onLink,
 }: {
   plan: PlanDoc;
-  /** Entity ids linked on the other floors: not offered again. */
-  linkedElsewhere: ReadonlySet<string>;
+  /** Entity ids linked on the other floors (-> floor name): not offered again. */
+  linkedElsewhere: ReadonlyMap<string, string>;
   onLink(links: ReadonlyMap<string, string>): void;
 }) {
   const { status, entities } = useHa();
   const list = status.state === 'connected' ? entities.list : null;
   // Only devices and rooms matter: wall edits and drags do not rerun the matching.
   const { devices, rooms } = plan;
-  const links = useMemo(
-    () => (list ? autoLinks({ devices, rooms }, list, linkedElsewhere) : new Map<string, string>()),
-    [devices, rooms, list, linkedElsewhere],
-  );
+  const links = useMemo(() => {
+    if (!list) return new Map<string, string>();
+    return autoLinks({ devices, rooms }, list, new Set(linkedElsewhere.keys()));
+  }, [devices, rooms, list, linkedElsewhere]);
   if (links.size === 0) return null;
   const n = links.size;
   return (

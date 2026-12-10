@@ -30,8 +30,11 @@ export interface PlanEditorProps {
   imageUrl?: string;
   /** All floors of the project (stair targets). Falls back to `floor` and `underlay`. */
   floors?: readonly FloorRef[];
-  /** Entity ids linked to devices on the other floors (left out of entity suggestions). */
-  linkedElsewhere?: ReadonlySet<string>;
+  /**
+   * Entity ids linked to devices on the other floors -> floor name (left out of entity
+   * suggestions, marked as linked in the entity picker).
+   */
+  linkedElsewhere?: ReadonlyMap<string, string>;
   /** Called after every committed edit with the full plan, current scale and offset. */
   onChange(plan: PlanDoc, scale?: Scale, offset?: Vec2): void;
   /** The editor is folded away: it stays mounted (undo history, view) but takes no shortcuts. */
@@ -55,7 +58,7 @@ export interface PlanCommand {
 /** Narrowest the drawing area gets when the properties panel widens. */
 const MIN_CANVAS_PX = 160; // .pe-canvas min-width in editor.css
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: ReadonlyMap<string, string> = new Map();
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 
 export function PlanEditor(props: PlanEditorProps) {

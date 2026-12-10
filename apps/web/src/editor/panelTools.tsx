@@ -118,8 +118,8 @@ export function AlignSection(props: {
 export function PlanSection(props: {
   state: EditorState;
   dispatch: Dispatch;
-  /** Entity ids linked on the other floors. */
-  linkedElsewhere: ReadonlySet<string>;
+  /** Entity ids linked on the other floors -> floor name. */
+  linkedElsewhere: ReadonlyMap<string, string>;
 }) {
   const { state, dispatch, linkedElsewhere } = props;
   const p = plan(state);

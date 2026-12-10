@@ -125,13 +125,16 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const underlay = active ? floors.find((f) => f.index === active.index - 1) : undefined;
   const { changePlan } = p;
   const activeFloorId = active?.id;
-  // Entities linked on the other floors: entity suggestions on this floor leave them out.
+  // Entities linked on the other floors -> that floor's name: suggestions on this floor leave
+  // them out, and the entity picker marks them as linked.
   const linkedElsewhere = useMemo(
     () =>
-      new Set(
+      new Map(
         (project?.floors ?? [])
           .filter((f) => f.id !== activeFloorId)
-          .flatMap((f) => f.plan.devices.flatMap((d) => (d.entityId ? [d.entityId] : []))),
+          .flatMap((f) =>
+            f.plan.devices.flatMap((d) => (d.entityId ? [[d.entityId, f.name] as const] : [])),
+          ),
       ),
     [project?.floors, activeFloorId],
   );
