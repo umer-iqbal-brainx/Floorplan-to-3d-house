@@ -91,6 +91,21 @@ export function EntityPicker({
     (Extract<LinkStep, { kind: 'ask' }> & { entityId: string }) | null
   >(null);
   const confirmRef = useRef<HTMLDivElement>(null);
+  /**
+   * "Updated" shows on the Refresh button for a moment after a refresh the user asked for
+   * worked (not after the client's own refreshes on connect and reconnect).
+   */
+  const [refreshed, setRefreshed] = useState(false);
+  const refreshedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(refreshedTimer.current), []);
+  const onRefresh = async () => {
+    clearTimeout(refreshedTimer.current);
+    setRefreshed(false);
+    await client.refreshEntities();
+    if (client.getSnapshot().entities.error) return;
+    setRefreshed(true);
+    refreshedTimer.current = setTimeout(() => setRefreshed(false), 2000);
+  };
   // The question takes focus (its first button), so keyboard and screen reader users get it.
   useEffect(() => {
     confirmRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -122,15 +137,19 @@ export function EntityPicker({
     const found = all.filter((e) => matchesQuery(e, q)).slice(0, MAX_OPTIONS);
     // Before typing, the suggestions lead the list (and are not repeated under their area).
     const inRoom = suggestions.filter((x) => x.inRoom);
-    if (q !== '' || inRoom.length === 0) return groupEntities(found);
+    // Free entities first in each group; ones another device links sink to the bottom.
+    const taken = (e: HaEntity) => (e.entityId !== value && linked?.has(e.entityId) ? 1 : 0);
+    const freeFirst = (gs: EntityGroup[]) =>
+      gs.map((g) => ({ ...g, entities: [...g.entities].sort((a, b) => taken(a) - taken(b)) }));
+    if (q !== '' || inRoom.length === 0) return freeFirst(groupEntities(found));
     const top = new Set(inRoom.map((x) => x.entity));
     const lead: EntityGroup = {
       key: 'suggested',
       label: 'Suggested for this room',
       entities: [...top],
     };
-    return [lead, ...groupEntities(found.filter((e) => !top.has(e)))];
-  }, [all, query, suggestions]);
+    return freeFirst([lead, ...groupEntities(found.filter((e) => !top.has(e)))]);
+  }, [all, query, suggestions, linked, value]);
   const flat = useMemo(() => groups.flatMap((g) => g.entities), [groups]);
   const showList = open && connected;
 
@@ -283,9 +302,27 @@ export function EntityPicker({
             disabled={entities.loading}
             aria-busy={entities.loading}
             title="Load the entity list from Home Assistant again"
-            onClick={() => void client.refreshEntities()}
+            onClick={() => void onRefresh()}
           >
-            {entities.loading ? 'Refreshing...' : 'Refresh'}
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              data-spin={entities.loading || undefined}
+            >
+              <path
+                d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span aria-live="polite">
+              {entities.loading ? 'Refreshing...' : refreshed ? 'Updated' : 'Refresh'}
+            </span>
           </button>
         ) : null}
       </div>
@@ -302,7 +339,8 @@ export function EntityPicker({
           }}
         >
           <p id={`${autoId}-confirm`} className="ha-confirm-text">
-            <strong>{confirm.entityId}</strong> is linked to {confirm.to.label}.{' '}
+            <strong>{all.find((e) => e.entityId === confirm.entityId)?.name ?? confirm.entityId}</strong>{' '}
+            is already linked to {confirm.to.label}.{' '}
             {confirm.move
               ? 'Move the link to this device?'
               : 'Unlink it there first, or link it here too.'}
@@ -390,14 +428,25 @@ export function EntityPicker({
                     }}
                     onClick={() => pick(e)}
                   >
-                    <span className="ha-picker-name">
-                      {e.name}
-                      {to ? <span className="ha-picker-tag">Linked to {to.label}</span> : null}
-                    </span>
+                    <span className="ha-picker-name">{e.name}</span>
                     <span className="ha-picker-meta">
                       {e.entityId}
                       {e.areaName ? null : <span className="sr-only">, {NO_AREA}</span>}
                     </span>
+                    {to ? (
+                      <span className="ha-picker-linked">
+                        <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                        Linked to {to.label}
+                      </span>
+                    ) : null}
                   </div>
                 );
               })}
