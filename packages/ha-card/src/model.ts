@@ -3,9 +3,15 @@ import type { ExportOptions } from '@floorplan/geometry';
 /**
  * Export options the card config assumes. Ceilings and the roof hide the rooms from the card's
  * top-down camera (docs/spikes/floor3d-card.md rule 6), so the GLB pushed or zipped for Home
- * Assistant leaves both out. Node names do not depend on these options; camera keys do.
+ * Assistant leaves both out. `levels` puts each floor in its own card level, so an upper slab
+ * no longer hides the devices below. The card strips the level prefix, so the config's
+ * `object_id`s are the plain node names; camera keys depend on roof and ceilings.
  */
-export const HA_GLB_OPTIONS: ExportOptions = Object.freeze({ roof: false, ceilings: false });
+export const HA_GLB_OPTIONS: ExportOptions = Object.freeze({
+  roof: false,
+  ceilings: false,
+  levels: true,
+});
 
 /** Folder under `/config/www/floorplan3d/` (and the companion integration's `project_id`). */
 export const HA_PROJECT_FOLDER = /^[a-z0-9_-]{1,64}$/;

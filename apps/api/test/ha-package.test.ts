@@ -4,7 +4,12 @@ import type { Project } from '@floorplan/plan-schema';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { buildHaPackage, fileSlug, StaleExportError } from '../src/ha-package/package.js';
+import {
+  buildHaPackage,
+  fileSlug,
+  glbNodeNames,
+  StaleExportError,
+} from '../src/ha-package/package.js';
 
 const ID = '3f1c2b4a-8d9e-4f00-a1b2-c3d4e5f60718';
 const project = (): Project => ({ ...twoFloorFixture(), id: ID, name: 'Elm Street 12' });
@@ -34,7 +39,10 @@ describe('buildHaPackage', () => {
     ]);
     expect(files[`floorplan3d/${ID}/home.glb`]).toEqual(haGlb);
     expect(strFromU8(files[`floorplan3d/${ID}/home.obj`]!)).toMatch(/^mtllib home\.mtl$/m);
-    expect(strFromU8(files[`floorplan3d/${ID}/home.obj`]!)).toMatch(/^o Light_LivingRoom_01$/m);
+    // Same level prefixes as the GLB: the card loads either file the same way.
+    expect(strFromU8(files[`floorplan3d/${ID}/home.obj`]!)).toMatch(
+      /^o lvl000Light_LivingRoom_01$/m,
+    );
     expect(strFromU8(files[`floorplan3d/${ID}/home.mtl`]!)).toMatch(/^newmtl /m);
 
     const card = parseYaml(strFromU8(files['floor3d-card.yaml']!), { version: '1.1' }) as {
@@ -89,6 +97,15 @@ describe('buildHaPackage', () => {
     });
     expect(() => buildHaPackage(p, haGlb)).toThrow(StaleExportError);
     expect(() => buildHaPackage(p, haGlb)).toThrow(/Light_Kitchen_01/);
+  });
+
+  it('checks the level-prefixed GLB by the names the card sees (prefix stripped)', () => {
+    expect([...glbNodeNames(haGlb)].some((n) => /^lvl\d{3}/.test(n))).toBe(false);
+    expect(glbNodeNames(haGlb).has('Light_LivingRoom_01')).toBe(true);
+  });
+
+  it('still accepts an older export without level prefixes', () => {
+    expect(() => buildHaPackage(project(), fullGlb)).not.toThrow();
   });
 
   it('keeps the README to one line for odd project names', () => {

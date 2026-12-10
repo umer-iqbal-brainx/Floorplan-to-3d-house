@@ -96,11 +96,21 @@ export interface Floor3dCardConfig {
   click: 'yes';
   camera_position: Vec3;
   camera_target: Vec3;
+  /**
+   * Level shown when the card opens: 0 is the lowest floor, -1 all floors (the card's default).
+   * Levels come from the `lvlNNN` node prefixes of the GLB (`HA_GLB_OPTIONS.levels`).
+   */
+  initialLevel: number;
+  /** `no` keeps the card's level buttons, one per floor, so the user can switch floors. */
+  hideLevelsMenu: 'yes' | 'no';
   entities: Floor3dEntity[];
   [key: string]: unknown;
 }
 
 export type BuildCardOptions = (CardModelRef | { modelPath: string }) & { name?: string };
+
+/** The card opens on the lowest floor; the level buttons switch floors. */
+export const INITIAL_LEVEL = 0;
 
 /** Light output in lumens; the card uses intensity = 0.003 * lumens. */
 export const LIGHT_LUMENS = 800;
@@ -157,6 +167,8 @@ export const COLOR_CONDITIONS: Partial<Record<DeviceKind, { state: string; color
  *   lights by the card's own light click, the rest by a `gesture` entry. Each detail mesh gets
  *   a gesture too, so a click on the TV frame or the switch rocker works like one on the body.
  *
+ * - Each floor is a card level (`lvlNNN` prefix in the GLB); the card opens on the lowest floor.
+ *
  * Pure and synchronous; works in the browser and in Node.
  */
 export function buildCardConfig(project: Project, opts: BuildCardOptions): Floor3dCardConfig {
@@ -185,6 +197,8 @@ export function buildCardConfig(project: Project, opts: BuildCardOptions): Floor
       click: 'yes',
       camera_position: position,
       camera_target: target,
+      initialLevel: INITIAL_LEVEL,
+      hideLevelsMenu: 'no',
       entities,
     };
   } finally {

@@ -41,6 +41,7 @@ OBJ has no hierarchy: it keeps one `o <name>` per mesh with the same names, and 
 |---|---|---|
 | `roof` | on | Roof meshes under `Roof`. Off leaves the `Roof` group empty |
 | `ceilings` | on | `Ceiling_N` and the sloped `Ceiling_Roof_NN`. **Turn off for Home Assistant**: ceilings hide the rooms from floor3d-card's top-down camera (spike rule 6) |
+| `levels` | off | Prefixes every node under `Floor_N` with `lvlNNN` (floor position from the bottom), so floor3d-card shows one floor at a time (spike rule 7). **On for Home Assistant** (`HA_GLB_OPTIONS`); the card strips the prefix |
 | `weld` | on | Merges duplicate vertices into indexed geometry, about 17 % smaller on the fixture. Triangles, names and bounding boxes do not change |
 
 Meshes are never merged into each other: every wall, door, window, room floor and device is a node Home Assistant can bind to.
@@ -88,6 +89,7 @@ API endpoints (no auth, local only, like the rest of the API):
 - Round trip with three.js `GLTFLoader`: node names, nesting and bounding boxes (to the millimetre, golden-file format) match `buildHouse` output; every node has an identity transform; door `card` extras survive.
 - The GLB has no cameras, lights, textures, images, animations or extensions, one primitive per mesh, unique card-safe node names.
 - OBJ + MTL load back with `OBJLoader` + `MTLLoader` with the same mesh names and bounding boxes.
+- With `levels`, every node of each floor carries its `lvlNNN` prefix (lowest floor first, stairs on their lower floor), `House` and `Roof` do not, and the names with the prefix stripped equal the plain export's names (still unique).
 
 `pnpm --filter @floorplan/api test` (`test/exports.e2e.test.ts`, needs Docker for Postgres): upload, replace, fetch, metadata, rejects, delete and delete-with-project.
 
