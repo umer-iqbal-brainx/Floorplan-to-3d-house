@@ -57,6 +57,7 @@
   --fp-text-lg: 16px;
   --fp-text-xl: 20px;
   --fp-text-2xl: 28px;
+  --fp-text-3xl: 36px; /* page titles on full-page screens (projects, Home Assistant) */
   --fp-weight-regular: 400;
   --fp-weight-medium: 500;
   --fp-weight-bold: 650;
@@ -71,6 +72,7 @@
   --fp-space-5: 24px;
   --fp-space-6: 32px;
   --fp-space-7: 48px;
+  --fp-space-8: 64px;
 
   /* Radius: small for controls, medium for panes. Nothing rounder. */
   --fp-radius-sm: 4px;
@@ -83,7 +85,13 @@
   /* Interaction */
   --fp-focus-ring: 0 0 0 2px var(--fp-color-sheet), 0 0 0 4px var(--fp-color-primary);
   --fp-control-height: 32px;
+  --fp-control-height-lg: 44px; /* main form controls on full-page screens; touch-sized */
   --fp-duration: 160ms;
+
+  /* Layout */
+  --fp-header-height: 56px;
+  --fp-page-width: 880px; /* column of full-page screens */
+  --fp-page-width-wide: 1040px; /* full-page screens with two columns */
 
   /* Layers */
   --fp-z-toolbar: 10;
