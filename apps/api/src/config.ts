@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
 import { parseVaultKey } from './ha/vault.crypto.js';
 
@@ -128,4 +128,26 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       reviewPass: e.AI_REVIEW_PASS === 'true',
     },
   };
+}
+
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK.addSubnet('::1', 128, 'ipv6');
+LOOPBACK.addSubnet('::ffff:127.0.0.0', 104, 'ipv6');
+
+/** True for localhost and loopback addresses in any spelling (127.0.0.0/8, ::1, ::ffff:127.x). */
+export function isLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase();
+  if (h === 'localhost') return true;
+  const family = isIP(h);
+  return family !== 0 && LOOPBACK.check(h, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+/**
+ * Boot warning when the API listens beyond loopback outside a container (where compose publishes
+ * the port on 127.0.0.1 only). Null when there is nothing to warn about.
+ */
+export function exposedHostWarning(host: string, inContainer: boolean): string | null {
+  if (inContainer || isLoopbackHost(host)) return null;
+  return `HOST=${host} makes the API reachable from the network. The app has no login and the Home Assistant vault returns the decrypted token: use HOST=127.0.0.1 (see docs/ha-connect.md).`;
 }

@@ -4,7 +4,7 @@ Date: 2026-12-10. Base: local `dev` at `a2f92bd`. Internal, BrainX only.
 
 Scope: the HA token from the connect page, through the API vault and Postgres, back to the page, and out to HA (push, rooms sync). Also infra, git history, dependencies and `docs/ha-connect.md`.
 
-No code was changed. No real token was read or used. The credentials route was not called.
+The review itself was read-only: no code was changed while reviewing, no real token was read or used, and the credentials route was not called. C1 and M2 were fixed afterwards (see their Status lines).
 
 ## Findings
 
@@ -15,7 +15,7 @@ No code was changed. No real token was read or used. The credentials route was n
 - Risk: the running `app-api` listens on `*:43000`. The macOS firewall on this machine is off. `SameOriginGuard` (`apps/api/src/ha/same-origin.guard.ts:47-65`) only checks headers, and a script can set all of them (`Host: localhost`, `X-Floorplan-Client: web`, no `Origin`, no `Sec-Fetch-Site`). Checked: a request to the machine's LAN address with those headers got `200` from `GET /api/v1/ha/connection` and showed a stored connection. `POST /api/v1/ha/connection/credentials` passes the same guard, so it would return the decrypted token. That token is full admin of the home.
 - Docker is not affected: compose publishes the API on `127.0.0.1` only.
 - Fix: listen on `127.0.0.1` by default (a `HOST` env value; set `HOST=0.0.0.0` only inside the Docker image, where the port is published on `127.0.0.1`). Optionally also refuse vault requests whose socket address is not loopback or the web container.
-- Status: **fixed** on this branch (`HOST`, default `127.0.0.1`; Docker image sets `0.0.0.0`). Running dev APIs pick it up only after a restart. The M2 doc line is updated too.
+- Status: **fixed** on this branch (`HOST`, default `127.0.0.1`; Docker image sets `0.0.0.0`). Running dev APIs pick it up only after a restart. The M2 doc line is updated too. The API also logs a warning at boot when it listens on a non-loopback address outside a container.
 
 ### High
 

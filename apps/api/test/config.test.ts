@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config.js';
+import { exposedHostWarning, isLoopbackHost, loadConfig } from '../src/config.js';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -48,5 +48,24 @@ describe('loadConfig', () => {
     expect(run).toThrow(/MINIO_SECRET_KEY/);
     expect(run).toThrow(/MINIO_BUCKET/);
     expect(run).not.toThrow(/short/);
+  });
+});
+
+describe('exposedHostWarning', () => {
+  it('is quiet on loopback or inside a container', () => {
+    expect(isLoopbackHost('127.0.0.1')).toBe(true);
+    expect(isLoopbackHost('::1')).toBe(true);
+    expect(isLoopbackHost('LOCALHOST')).toBe(true);
+    expect(isLoopbackHost('0:0:0:0:0:0:0:1')).toBe(true);
+    expect(isLoopbackHost('::ffff:127.0.0.1')).toBe(true);
+    expect(isLoopbackHost('::')).toBe(false);
+    expect(exposedHostWarning('127.0.0.1', false)).toBeNull();
+    expect(exposedHostWarning('0.0.0.0', true)).toBeNull();
+  });
+
+  it('warns for a network address outside a container', () => {
+    expect(isLoopbackHost('0.0.0.0')).toBe(false);
+    expect(exposedHostWarning('0.0.0.0', false)).toMatch(/reachable from the network/);
+    expect(exposedHostWarning('192.168.1.5', false)).toMatch(/HOST=192\.168\.1\.5/);
   });
 });
