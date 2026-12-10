@@ -102,7 +102,8 @@ export function PushPanel({ project }: { project: Project }) {
   const effective = choice === DEFAULT_DASHBOARD || selected ? choice : DEFAULT_DASHBOARD;
   const selectedIsYaml = selected?.mode === 'yaml';
   // Until the list is in, a chosen dashboard cannot be checked: never fall back to Overview then.
-  const waitingForList = dashboards === null && choice !== DEFAULT_DASHBOARD;
+  // A list that failed to load is not awaited: the select shows Overview, which still works.
+  const waitingForList = dashboards === null && listError === null && choice !== DEFAULT_DASHBOARD;
 
   const choose = (value: string) => {
     setChoice(value);

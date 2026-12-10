@@ -39,6 +39,26 @@ describe('SaveHaConnectionBodySchema', () => {
     ).toBe(true);
   });
 
+  it('accepts only an app origin plus / as the login client id', () => {
+    const body = (clientId: string) =>
+      SaveHaConnectionBodySchema.safeParse({
+        haUrl: 'http://localhost:8123',
+        credentials: { type: 'login', refreshToken: token, clientId },
+      }).success;
+    expect(body('https://app.example.com/')).toBe(true);
+    for (const bad of [
+      'http://localhost:5173',
+      'http://localhost:5173/app/',
+      'http://localhost:5173/?x=1',
+      'http://localhost:5173/#x',
+      'http://user:pw@localhost:5173/',
+      'ftp://localhost:5173/',
+      ' http://localhost:5173/',
+    ]) {
+      expect(body(bad), bad).toBe(false);
+    }
+  });
+
   it('rejects unknown fields, whitespace and short tokens without echoing them', () => {
     const r = SaveHaConnectionBodySchema.safeParse({
       haUrl: 'http://localhost:8123',

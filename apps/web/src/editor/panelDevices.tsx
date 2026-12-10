@@ -205,8 +205,9 @@ export function DeviceSection(props: {
       <div className="pe-entity">
         <label htmlFor={entityInput}>Home Assistant entity</label>
         <EntityPicker
-          // Remount on undo/redo of the link too, so the field never shows a stale id.
-          key={`${d.id}:${d.entityId ?? ''}`}
+          // One picker per device; it drops typed text itself when the link changes (undo and
+          // redo too), so picking an entity keeps the focus in the field.
+          key={d.id}
           id={entityInput}
           kind={d.kind}
           value={d.entityId ?? undefined}

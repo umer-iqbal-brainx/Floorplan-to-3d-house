@@ -8,7 +8,7 @@ import {
   groupEntities,
   matchesQuery,
 } from './entities';
-import { type LinkStep, type LinkedTo, linkStep } from './linking';
+import { type LinkStep, type LinkedTo, enterAction, linkStep } from './linking';
 import { suggestEntities } from './suggest';
 import { useHa } from './useHa';
 import './ha.css';
@@ -86,6 +86,14 @@ export function EntityPicker({
   /** The user moved the highlight with the arrows or the mouse since the list opened. */
   const [chose, setChose] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A new value (picked here, or set by undo and redo) drops half-typed text, without a remount
+  // that would take the focus away.
+  const [shownValue, setShownValue] = useState(value);
+  if (shownValue !== value) {
+    setShownValue(value);
+    setQuery(null);
+    setError(null);
+  }
   /** An entity linked to another device, waiting for "Move link" or "Cancel". */
   const [confirm, setConfirm] = useState<
     (Extract<LinkStep, { kind: 'ask' }> & { entityId: string }) | null
@@ -117,6 +125,7 @@ export function EntityPicker({
     () => (entities.list ?? []).filter((e) => entityFitsKind(e, kind)),
     [entities.list, kind],
   );
+  const listedIds = useMemo(() => new Set(all.map((e) => e.entityId)), [all]);
   const current = value ? all.find((e) => e.entityId === value) : undefined;
   const text = query ?? value ?? '';
 
@@ -200,12 +209,9 @@ export function EntityPicker({
       setActive((i) => (flat.length ? (i + step + flat.length) % flat.length : 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      // A complete typed id wins; otherwise the highlighted option; otherwise validate the text.
-      const typed = query?.trim() ?? '';
       const choice = showList ? flat[active] : undefined;
-      if (choice && !HA_ENTITY_ID.test(typed) && typed !== '') pick(choice);
-      // Nothing typed: only an option the user highlighted replaces the current link.
-      else if (choice && query === null && chose) pick(choice);
+      const action = enterAction(query, choice?.entityId, listedIds, chose);
+      if (action.kind === 'pick') choose(action.entityId);
       else {
         commitTyped();
         setOpen(false);

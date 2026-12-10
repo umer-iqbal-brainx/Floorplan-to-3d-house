@@ -213,17 +213,18 @@ function WallPassZoom({
     glide.current = null;
   }, [fitKey, topDown]);
 
-  // Leaving the room by ordinary orbit or zoom brings back the normal lens.
+  // Leaving the room by ordinary orbit or zoom brings back the normal lens. Control changes only
+  // mark the camera as moved; the room check (a raycast) runs at most once per frame.
   const lens = useRef<number | null>(null);
+  const moved = useRef(false);
   useEffect(() => {
     if (!controls) return;
     const onChange = () => {
-      if (glide.current || !(camera instanceof THREE.PerspectiveCamera)) return;
-      if (camera.fov !== FOV && !inRoom(house, camera.position)) lens.current = FOV;
+      moved.current = true;
     };
     controls.addEventListener('change', onChange);
     return () => controls.removeEventListener('change', onChange);
-  }, [camera, controls, house]);
+  }, [controls]);
 
   useEffect(() => {
     const el = gl.domElement;
@@ -283,6 +284,16 @@ function WallPassZoom({
 
   useFrame(() => {
     const g = glide.current;
+    if (moved.current) {
+      moved.current = false;
+      if (
+        !g &&
+        camera instanceof THREE.PerspectiveCamera &&
+        camera.fov !== FOV &&
+        !inRoom(house, camera.position)
+      )
+        lens.current = FOV;
+    }
     if (!g && lens.current !== null && camera instanceof THREE.PerspectiveCamera) {
       const fov = THREE.MathUtils.lerp(camera.fov, lens.current, 0.2);
       const done = Math.abs(fov - lens.current) < 0.1;

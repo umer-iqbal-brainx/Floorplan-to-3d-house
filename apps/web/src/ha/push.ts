@@ -110,10 +110,18 @@ export async function pushToHa(
   } catch (err) {
     throw saveProblem(err);
   }
-  if (countOurCards(result.config, folder) !== 1) {
+  // Check what HA stored, not what was sent: a save racing another edit could lose the card
+  // or leave a second one.
+  let saved: LovelaceConfig;
+  try {
+    saved = await deps.ws<LovelaceConfig>({ type: 'lovelace/config', url_path: target, force: false });
+  } catch (err) {
+    throw toHaProblem(err);
+  }
+  if (countOurCards(saved, folder) !== 1) {
     throw new HaProblem(
       'unknown',
-      'The dashboard did not end up with exactly one card for this project',
+      'The dashboard did not end up with exactly one card for this project. Push again.',
     );
   }
   const dash = target ?? 'lovelace';
@@ -276,7 +284,7 @@ export async function createAppDashboard(deps: Pick<PushDeps, 'ws'>): Promise<Ha
 
 export const APP_DASHBOARD = 'floorplan-3d';
 
-/** Devices in the project, and how many are linked to an entity. */
+/** Devices over all floors, and how many are linked to an entity (Push and Export panels). */
 export function deviceLinks(project: Project): { total: number; linked: number } {
   const devices = project.floors.flatMap((f) => f.plan.devices);
   return { total: devices.length, linked: devices.filter((d) => d.entityId).length };

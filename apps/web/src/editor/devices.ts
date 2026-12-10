@@ -22,7 +22,7 @@ import {
   type Room,
   type Wall,
 } from '@floorplan/plan-schema';
-import { deviceSpec } from '@floorplan/geometry';
+import { clampAlongWall, deviceSpec } from '@floorplan/geometry';
 import { closestOnSegment, dist, pointInPolygon, round, signedArea } from './geom';
 import { isDoorKind } from './openings';
 import { nearestRoom } from './roomLabels';
@@ -149,20 +149,21 @@ export interface WallSpot {
 }
 
 /**
- * Point on `w`'s face nearest to `p`, kept a little inside the wall's ends. The face is on `p`'s
- * side, or on `side` (+1 = left of a -> b) when given. `t` is the distance along the wall.
+ * Point on `w`'s face nearest to `p`, kept so a device `halfWidthM` wide stays inside the wall's
+ * ends (at least 0.1 m in; centred on a wall too short for it). The face is on `p`'s side, or on
+ * `side` (+1 = left of a -> b) when given. `t` is the distance along the wall.
  */
 function faceSpot(
   w: Wall,
   p: Point,
+  halfWidthM: number,
   side?: 1 | -1,
 ): { point: Point; normal: Point; t: number; side: 1 | -1 } {
   const L = dist(w.a, w.b) || 1;
   const u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
   const left = { x: -u.y, y: u.x };
   side ??= (p.x - w.a.x) * left.x + (p.y - w.a.y) * left.y < 0 ? -1 : 1;
-  const margin = Math.min(0.1, L / 2);
-  const t = Math.max(margin, Math.min(L - margin, (p.x - w.a.x) * u.x + (p.y - w.a.y) * u.y));
+  const t = clampAlongWall((p.x - w.a.x) * u.x + (p.y - w.a.y) * u.y, L, halfWidthM);
   return faceAt(w, t, side);
 }
 
@@ -190,12 +191,14 @@ function faceAt(
  */
 function clearOfOpenings(plan: PlanDoc, w: Wall, t: number, halfWidthM: number): number | null {
   const L = dist(w.a, w.b);
-  const margin = Math.min(0.1, L / 2);
+  // The range faceSpot keeps `t` in: a single centre point on a wall shorter than the device.
+  const lo = clampAlongWall(0, L, halfWidthM);
+  const hi = clampAlongWall(L, L, halfWidthM);
   const spans = plan.openings
     .filter((o) => o.wallId === w.id)
     .map((o) => [o.t * L - o.widthM / 2 - halfWidthM, o.t * L + o.widthM / 2 + halfWidthM]);
   const clear = (x: number) =>
-    x >= margin - 1e-9 && x <= L - margin + 1e-9 && spans.every(([a, b]) => x <= a! || x >= b!);
+    x >= lo - 1e-9 && x <= hi + 1e-9 && spans.every(([a, b]) => x <= a! || x >= b!);
   if (clear(t)) return t;
   const candidates = spans
     .flatMap(([a, b]) => [a!, b!])
@@ -227,7 +230,7 @@ export function wallSpotNear(
   for (const w of plan.walls) {
     const d = closestOnSegment(p, w.a, w.b).d - w.thicknessM / 2;
     if (d > tolM || (best && d >= best.d)) continue;
-    const near = faceSpot(w, p);
+    const near = faceSpot(w, p, halfWidthM);
     const t = clearOfOpenings(plan, w, near.t, halfWidthM);
     if (t === null) continue;
     const f = t === near.t ? near : faceAt(w, t, near.side);
@@ -364,7 +367,7 @@ export function setDeviceMount(
     let position = d.position;
     const w = d.wallId ? plan.walls.find((x) => x.id === d.wallId) : undefined;
     if (w) {
-      const f = faceSpot(w, d.position);
+      const f = faceSpot(w, d.position, halfWidth(d));
       position = roundPoint({
         x: f.point.x + f.normal.x * 0.5,
         y: f.point.y + f.normal.y * 0.5,
@@ -460,9 +463,9 @@ export function syncDevices(plan: PlanDoc): PlanDoc {
       // Keep the face that opens into the device's room: a wall dragged into the room can leave
       // the stored point behind its centre line.
       const side = ([1, -1] as const).find(
-        (k) => roomOffFace(plan, faceSpot(w, d.position, k))?.id === d.roomId,
+        (k) => roomOffFace(plan, faceSpot(w, d.position, halfWidth(d), k))?.id === d.roomId,
       );
-      const near = faceSpot(w, d.position, side);
+      const near = faceSpot(w, d.position, halfWidth(d), side);
       // A door or window may now cover the spot: step past it, or stay if the wall is full.
       const t = clearOfOpenings(plan, w, near.t, halfWidth(d)) ?? near.t;
       const position = roundPoint((t === near.t ? near : faceAt(w, t, near.side)).point);

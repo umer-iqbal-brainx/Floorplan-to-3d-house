@@ -28,3 +28,25 @@ export function linkStep(
   if (!to) return { kind: 'link' };
   return { kind: 'ask', to, move: to.here && canMove };
 }
+
+/**
+ * What Enter does in the entity picker. `query` is the typed text (null = not typed since the
+ * list opened), `highlighted` the active option when the list shows, `listed` the ids the picker
+ * knows, `chose` whether the user moved the highlight.
+ * - typed text that exactly matches a listed entity, or with no option to pick: commit the text;
+ * - other typed text, even a valid-looking id like `light.kit`: pick the highlighted option;
+ * - nothing typed: pick the highlighted option only if the user moved to it.
+ */
+export function enterAction(
+  query: string | null,
+  highlighted: string | undefined,
+  listed: ReadonlySet<string>,
+  chose: boolean,
+): { kind: 'pick'; entityId: string } | { kind: 'commit' } {
+  const typed = query?.trim() ?? '';
+  if (highlighted === undefined) return { kind: 'commit' };
+  if (typed !== '') {
+    return listed.has(typed) ? { kind: 'commit' } : { kind: 'pick', entityId: highlighted };
+  }
+  return query === null && chose ? { kind: 'pick', entityId: highlighted } : { kind: 'commit' };
+}

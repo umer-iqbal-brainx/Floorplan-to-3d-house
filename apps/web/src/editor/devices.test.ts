@@ -414,3 +414,28 @@ describe('wall, ceiling and floor mounts', () => {
     expect(valid(get())).toBe(true);
   });
 });
+
+describe('wide wall devices near a wall end', () => {
+  it('keeps a TV clicked at a wall end whole on the wall', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceKind', kind: 'tv' },
+      click(0.3, 0.1),
+    );
+    // Half the TV's 1.2 m width from the wall's start.
+    expect(plan(get()).devices[0]!.position).toEqual({ x: 0.6, y: 0.15 / 2 });
+  });
+
+  it('keeps a dragged tube light inside the wall ends', () => {
+    const { run, click, get } = setup();
+    run(
+      { type: 'setTool', tool: 'device' },
+      { type: 'setDeviceDefaults', mount: 'wall', variant: 'tube' },
+      click(0.3, 2),
+    );
+    const id = plan(get()).devices[0]!.id;
+    run({ type: 'moveDevice', id, point: { x: 0.1, y: 3.7 } });
+    expect(plan(get()).devices[0]!.position).toEqual({ x: 0.15 / 2, y: 3.4 });
+  });
+});

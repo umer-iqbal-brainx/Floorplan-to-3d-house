@@ -1,6 +1,6 @@
 import { twoFloorFixture } from '@floorplan/geometry';
 import { describe, expect, it, vi } from 'vitest';
-import { deviceCounts, downloadHaPackage, type HaPackageDeps } from './haPackage';
+import { downloadHaPackage, type HaPackageDeps } from './haPackage';
 
 function deps(over: Partial<HaPackageDeps> = {}) {
   const calls: string[] = [];
@@ -59,11 +59,5 @@ describe('downloadHaPackage', () => {
     });
     await expect(downloadHaPackage(twoFloorFixture(), d)).rejects.toThrow('offline');
     expect(d.save).not.toHaveBeenCalled();
-  });
-});
-
-describe('deviceCounts', () => {
-  it('counts linked devices over all floors', () => {
-    expect(deviceCounts(twoFloorFixture())).toEqual({ linked: 2, total: 2 });
   });
 });

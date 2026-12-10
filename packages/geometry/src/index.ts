@@ -11,7 +11,7 @@ export {
   porchPosts,
 } from './house.js';
 export { type NodeRole } from './mesh.js';
-export { DEVICE_PREFIX, deviceSpec, type PlaceholderKind } from './devices.js';
+export { clampAlongWall, DEVICE_PREFIX, deviceSpec, type PlaceholderKind } from './devices.js';
 export { type DoorCardInfo, DOOR_LEAF_THICKNESS_M } from './openings.js';
 export { floorOutline } from './outline.js';
 export { findRoomPolygons, type FindRoomsOptions } from './rooms.js';
