@@ -1,13 +1,13 @@
 ---
-diff_hash: 4cb47aedc590ab197c64466d8edcfecd32096db7cd4f7cf57b4b034c0f1f7ca6
-reviewed_at: 2026-12-10T12:18:21Z
+diff_hash: 3119a84b10b444cfb79e910700e51376bd01ea1394cff75caaeceff6e656c90b
+reviewed_at: 2026-12-10T12:33:30Z
 ---
 
 ## Summary
 
-Stack: React (apps/web), with TypeScript packages (geometry, ha-card). Scope: all changes (staged with `git add -A`).
+Stack: NestJS (apps/api `@nestjs/core`), with TypeScript packages. Scope: all changes (staged with `git add -A`).
 
-HA room sync now places the HA device (not the entity) in its area when the entity has a device, avoids putting one HA device in two rooms, and keeps going when HA refuses a single update (reported as `failed` with HA's message, shown as a warning in the push panel). Covers get a 20 cm placeholder, a teal colour binding while open/moving, and a toggle gesture; docs and golden YAML updated. Affected tests pass (169/169 across rooms, ha-card, geometry).
+Documentation only. The HA package README (`readme.ts`) now describes what each bound device does in the card and adds a "Using the card" section (click to toggle, drag/zoom, front wall hides devices at the opening view, level buttons). `docs/ha-package.md` records the opening-view limitation and the small click targets for switches and sensors. No code or behaviour changes. Claims were checked against `packages/ha-card/src/config.ts` (`TOGGLE_DOMAINS`, `COLOR_CONDITIONS`, `bindLook`); two small wording inaccuracies found.
 
 ## Findings
 
@@ -15,34 +15,19 @@ HA room sync now places the HA device (not the entity) in its area when the enti
 
 ### High (0)
 
-### Medium (1)
-- **apps/web/src/ha/PushPanel.tsx:375** — When every assignment fails and nothing else changed, the note reads "Floors and rooms: already up to date. Home Assistant did not let us place ...", which contradicts itself. *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `parts` is empty when all `assign` steps land in `skipped` with reason `failed`, so the fallback "already up to date" is printed next to the failure sentence. Use a different fallback (or omit it) when `failed.length > 0`.
+### Medium (0)
 
-### Low (3)
-- **apps/web/src/ha/rooms.ts:189** — An entity skipped because a sibling entity of the same HA device is going to another room is reported as `has-area`, so the panel says it "already had an area in Home Assistant and kept it", which is not true: it had none and now follows its device into the sibling's room. *(consistency)*
+### Low (2)
+- **apps/api/src/ha-package/readme.ts:55** — "sensors ... change colour with their state" is broader than the binding: only `binary_sensor` entities get a colour binding; a temperature or humidity `sensor` entity is bound to nothing (`bindLook` returns `[]`). *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Consider a distinct reason (e.g. `device-elsewhere`) or wording that covers this case, so the user knows why the device did not land in the drawn room.
-- **apps/web/src/ha/rooms.ts:275** — The catch swallows every error, including a dropped WebSocket, so a connection loss mid-loop turns into N `failed` entries with the same message instead of the single "floors and rooms were not synced" error the panel showed before. *(maintainability)*
+  - ai_reasoning: A user who binds `sensor.living_temperature` will expect a colour change and see none. Say "on/off sensors (binary_sensor)" or similar, matching the existing note for door sensors.
+- **apps/api/src/ha-package/readme.ts:60** — "Click a light, fan, AC, TV, switch or cover to turn it on or off" holds only when the bound entity's domain is in `TOGGLE_DOMAINS`, and for a cover the toggle opens or closes it rather than turning it on or off. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Only catch HA command refusals (objects with a `code`), or stop the loop on a connection error, so a transport failure is reported once.
-- **apps/web/src/ha/PushPanel.tsx:378** — With several refused updates only the first HA message is shown, joined to all entity ids, which implies they all failed for the same reason. *(maintainability)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: Show the message per entity, or only claim a shared reason when the messages match.
+  - ai_reasoning: E.g. a switch placeholder bound to a `sensor.*` or `binary_sensor.*` entity gets no gesture, so the click does nothing. Minor; consider "turn it on or off (covers open or close)" and noting the click works for controllable entities.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deleted, previous review file; not reviewed)
-- apps/web/src/ha/PushPanel.tsx
-- apps/web/src/ha/rooms.test.ts
-- apps/web/src/ha/rooms.ts
-- docs/ha-connect.md
+- apps/api/src/ha-package/readme.ts
 - docs/ha-package.md
-- packages/geometry/src/devices.ts
-- packages/ha-card/src/config.ts
-- packages/ha-card/test/card.test.ts
-- packages/ha-card/test/golden/appliances.yaml
+- .code-reviews/brainx-review.md (deleted previous review; not reviewed)

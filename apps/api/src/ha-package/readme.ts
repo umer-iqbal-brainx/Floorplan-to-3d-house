@@ -52,8 +52,18 @@ Contents
 
 Bound entities
 ${entities}
-  Lights turn the light in the model on and off. Door sensors must be
-  binary_sensor entities with device class door: on (open) swings the door.
+  Lights light up, fans spin, and AC, TVs, switches, covers and on/off
+  sensors (motion, leak...) change colour with their state. Temperature
+  and humidity sensors are not shown. Door sensors must be binary_sensor
+  entities with device class door: on (open) swings or slides the door.
+
+Using the card
+  Click a light, fan, AC, TV or switch to turn it on or off, or a cover
+  to open or close it (sensors and doors only show their state).
+  Drag to turn the view, scroll or pinch to zoom. The card opens looking
+  over the front wall, so devices on that wall's inside are hidden until
+  you turn the view. Small devices such as switches are easier to click
+  zoomed in. Each floor has a level button at the top left.
 
 Updating
   Download a new package after changing the plan, copy the folder again

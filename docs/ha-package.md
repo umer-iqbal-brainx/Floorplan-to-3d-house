@@ -152,4 +152,6 @@ The check ran in the hidden browser pane of the Claude app, where floor3d-card t
 - Wall fans, floor lamps and pedestal fans are not modelled: a fan spins about a vertical axis only, which is right for a ceiling fan.
 - Placeholders are plain boxes in the device colour; the card recolours or lights them, it does not swap in real models.
 - Floors are card levels: the card opens on the lowest floor; each level button turns its floor on or off. Checked in the Docker Home Assistant on 2026-12-10.
+- The card opens looking over the front (+Z) wall, so devices on its inside, and floor devices right in front of it, are hidden until the user turns the view. Checked live on 2026-12-10: a steeper opening view does not fix it (49° reaches 11 of 15 clickable test devices, 78° only 13) and loses the 3D look, so the angle stays; the package README tells users to turn the view.
+- Switches and sensors are a few pixels wide at the opening zoom; they click fine zoomed in.
 - `/local/` has no auth: anyone who can reach Home Assistant can fetch the model.
