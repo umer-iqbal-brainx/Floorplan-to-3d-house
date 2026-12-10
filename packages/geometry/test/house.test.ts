@@ -312,6 +312,32 @@ describe('buildHouse on the two-floor fixture', () => {
     expect((tvf.b.min.y + tvf.b.max.y) / 2).toBeCloseTo(0.905, 3);
     expect(tvf.all.min.y).toBeCloseTo(0, 3);
 
+    // Near the kitchen's north wall (plan y = 4) a floor TV turns its screen to the room, not the
+    // wall: the screen is the set's south face (plan y smaller = world z larger).
+    plan.devices.find((d) => d.id === 'tvf')!.position = { x: 8, y: 3.5 };
+    const facing = buildHouse(p);
+    const screen = new THREE.Box3().setFromObject(byName(facing, 'TV_Kitchen_01'));
+    const frame = new THREE.Box3().setFromObject(byName(facing, 'TV_Kitchen_01_Frame'));
+    expect(screen.min.z).toBeCloseTo(frame.max.z, 3);
+
+    // An L-shaped room whose box centre (8, 2) lies outside it: a TV in the lower arm, 0.4 m from
+    // the arm's north wall (plan y = 1.5), faces south into the arm, not north at that wall.
+    const kitchen = plan.rooms.find((r) => r.id === 'r-kitchen')!;
+    const l = [
+      { x: 6, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 1.5 },
+      { x: 7.5, y: 1.5 },
+      { x: 7.5, y: 4 },
+      { x: 6, y: 4 },
+    ];
+    kitchen.polygon = l;
+    plan.devices.find((d) => d.id === 'tvf')!.position = { x: 9, y: 1.1 };
+    const inL = buildHouse(p);
+    const lScreen = new THREE.Box3().setFromObject(byName(inL, 'TV_Kitchen_01'));
+    const lFrame = new THREE.Box3().setFromObject(byName(inL, 'TV_Kitchen_01_Frame'));
+    expect(lScreen.min.z).toBeCloseTo(lFrame.max.z, 3);
+
     // A stored point left outside the wall (e.g. the wall was dragged into the room) still
     // builds on the room's face.
     plan.devices.find((d) => d.id === 'tv')!.position = { x: -0.4, y: 4 };

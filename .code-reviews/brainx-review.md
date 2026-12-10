@@ -1,11 +1,11 @@
 ---
-diff_hash: 5af453747f03b042336ea0dd825feca8da3b2da8fd6ab91752dd084a47212c08
-reviewed_at: 2026-12-10T11:15:36Z
+diff_hash: f69652c61694a122071ce87797e31e8181e54ee26420c332d46b0fefffc67cf7
+reviewed_at: 2026-12-10T12:03:46Z
 ---
 
 ## Summary
 
-Stack: React (`apps/web/package.json`). The entity picker's Refresh button gets an icon that spins while loading and briefly reads "Updated" after a successful refresh. Entities linked to another device now sort to the bottom of each group, and their "Linked to ..." tag moves to its own line with a link icon. The "already linked" prompt now shows the entity's friendly name instead of its id. The previous review file is removed from the index as part of the new cycle. Scope: all changes (staged with `git add -A`).
+Stack: no marker in `packages/geometry` (TypeScript + three.js library, no React/NestJS/Express dependency), so this is a generic review (correctness, security, obvious bugs). Free-standing devices (and wall devices whose wall is gone) now flip their frame normal `n` so it points toward the centre of the room's bounding box, so a floor TV shows its screen to the room instead of to the nearby wall. A new `boxCentre` helper sits next to `longAxis`. A test moves the kitchen floor TV next to the north wall and checks that the screen is on the room side of the frame. Offsets match (`p` and `roomPolygon` both include `floor.offset`); the empty fallback polygon is guarded by `length > 2`; mirrored frames were already produced by the wall branch (`side = -1`), so winding is handled. Geometry tests pass (135/135). The previous review file is removed from the index as part of the new cycle. Scope: all changes (staged with `git add -A`).
 
 ## Findings
 
@@ -13,19 +13,15 @@ Stack: React (`apps/web/package.json`). The entity picker's Refresh button gets 
 
 ### High (0)
 
-### Medium (2)
-- **apps/web/src/ha/EntityPicker.tsx:97** — "Updated" can stay on the Refresh button indefinitely after a failed refresh *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: `refreshed` is only cleared by the 2s timer. If a new load starts within those 2s (for example the automatic `refreshEntities()` that `client.ts` runs on the connection's `ready` event after a reconnect), the effect cleanup clears the timer. If that load then fails, the effect returns early on `entities.error` without resetting `refreshed`, so the button keeps saying "Updated" after a refresh that failed, until another refresh succeeds. Fix: call `setRefreshed(false)` in the `entities.loading` branch (or before the `entities.error` early return).
-- **apps/web/src/ha/EntityPicker.tsx:94** — "Updated" also flashes after refreshes the user did not ask for *(correctness)*
-  - status: open
-  - dev_reasoning: N/A
-  - ai_reasoning: The effect watches `entities.loading`, which is shared client state. `client.ts` also refreshes entities on connect (line 324) and on every reconnect `ready` (line 305), so every mounted picker shows "Updated" after those, and a picker that mounts during the initial load shows it too. The comment says it confirms "a refresh that worked", which reads as the user's click. If the intent is click feedback only, set `refreshing.current = true` in the button's `onClick` instead of on any `loading` transition.
+### Medium (0)
 
-### Low (0)
+### Low (1)
+- **packages/geometry/src/devices.ts:321** — Bounding-box centre can point the wrong way in non-convex rooms *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: In an L-shaped or U-shaped room the bounding-box centre can sit outside the room, or on the far side of a wall from the device. A floor TV in one arm of an L can then turn its screen toward the inner corner wall. It is a cosmetic orientation choice with no data impact. A sturdier check: probe a short step along `+n` and `-n` with `pointInPolygon` (as the wall branch does with `ROOM_PROBE_M`) and keep the bbox centre only as the tie-breaker.
 
 ## Reviewed files
 - .code-reviews/brainx-review.md (deleted, previous review cycle; not reviewed)
-- apps/web/src/ha/EntityPicker.tsx
-- apps/web/src/ha/ha.css
+- packages/geometry/src/devices.ts
+- packages/geometry/test/house.test.ts

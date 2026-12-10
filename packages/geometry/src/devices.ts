@@ -113,6 +113,16 @@ function longAxis(poly: readonly Point[]): Point {
     : { x: 1, y: 0 };
 }
 
+/** How far ahead a free-standing device looks for open room when choosing its facing. */
+const FACING_PROBE_M = 0.6;
+
+/** Centre of a polygon's bounding box. */
+function boxCentre(poly: readonly Point[]): Point {
+  const xs = poly.map((p) => p.x);
+  const ys = poly.map((p) => p.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+
 /**
  * Device frame in plan: origin at the device centre, `u` along the wall (or the room's long side),
  * `n` out of the wall into the room. Local coordinates are (a along u, b along n, world y).
@@ -309,6 +319,19 @@ export function deviceParts(d: Device, at: DevicePlacement): DeviceParts {
     n = { x: left.x * side, y: left.y * side };
     const face = wall.thicknessM / 2 + WALL_GAP_M + depth / 2;
     centre = { x: onLine.x + n.x * face, y: onLine.y + n.y * face };
+  } else if (at.roomPolygon.length > 2) {
+    // Free-standing devices face into the room (a floor TV shows its screen, not its back): the
+    // side that stays in the room a step away, else (both or neither) the side of its centre.
+    const step = (k: number) =>
+      pointInPolygon(
+        { x: p.x + n.x * FACING_PROBE_M * k, y: p.y + n.y * FACING_PROBE_M * k },
+        at.roomPolygon,
+      );
+    const ahead = step(1);
+    const behind = step(-1);
+    const mid = boxCentre(at.roomPolygon);
+    const back = ahead !== behind ? behind : (mid.x - p.x) * n.x + (mid.y - p.y) * n.y < 0;
+    if (back) n = { x: -n.x, y: -n.y };
   }
 
   let y0: number;
