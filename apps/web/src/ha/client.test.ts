@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HaClient } from './client';
+import { HaClient, normaliseHaUrl } from './client';
 import type { Vault } from './vault';
 
 /** A window with just what HaClient uses. */
@@ -72,5 +72,24 @@ describe('HaClient', () => {
     await expect(client.startLogin('http://ha.test:8123')).rejects.toMatchObject({
       code: 'https-to-http',
     });
+  });
+});
+
+describe('normaliseHaUrl', () => {
+  it('keeps only the origin of a bare address', () => {
+    expect(normaliseHaUrl(' http://localhost:8123/ ')).toBe('http://localhost:8123');
+  });
+
+  it('refuses a query, fragment, path or user info instead of dropping it', () => {
+    for (const bad of [
+      'http://localhost:8123/?x=1',
+      'http://localhost:8123/#x',
+      'http://localhost:8123/lovelace',
+      'http://me:pw@localhost:8123',
+      'ftp://localhost:8123',
+      '',
+    ]) {
+      expect(() => normaliseHaUrl(bad), bad).toThrow(/Home Assistant address/);
+    }
   });
 });

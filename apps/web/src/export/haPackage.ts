@@ -41,9 +41,3 @@ export async function downloadHaPackage(
   deps.save(blob, name);
   return name;
 }
-
-/** Linked and total devices over all floors. */
-export function deviceCounts(project: Project): { linked: number; total: number } {
-  const devices = project.floors.flatMap((f) => f.plan.devices);
-  return { linked: devices.filter((d) => d.entityId).length, total: devices.length };
-}

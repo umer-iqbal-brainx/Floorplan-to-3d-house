@@ -278,6 +278,16 @@ const part = (finish: DeviceFinish): DevicePart => ({ soup: new TriangleSoup(), 
 const detail = (name: string, finish: DeviceFinish) => ({ name, ...part(finish) });
 
 /**
+ * `t` (metres along a wall `L` long) kept so a device `halfWidthM` wide stays inside the wall's
+ * ends, at least 0.1 m in; centred when the wall is too short for it.
+ */
+export function clampAlongWall(t: number, L: number, halfWidthM: number): number {
+  const margin = Math.max(0.1, halfWidthM);
+  if (L <= 2 * margin) return L / 2;
+  return Math.max(margin, Math.min(L - margin, t));
+}
+
+/**
  * The device's meshes. A wall device sits against the wall face that opens into its room; other
  * devices are centred on their position, laid along the room's long side.
  */
@@ -293,14 +303,11 @@ export function deviceParts(d: Device, at: DevicePlacement): DeviceParts {
   if (wall) {
     u = unit({ x: wall.b.x - wall.a.x, y: wall.b.y - wall.a.y });
     const left = { x: -u.y, y: u.x };
-    // Kept on the segment, a little inside its ends (as the editor does), so a stored point past
-    // the wall's end cannot put the device outside the house.
+    // Kept on the segment with the whole device inside its ends (as the editor does), so a stored
+    // point past the wall's end cannot put the device outside the house. A wall shorter than the
+    // device gets it centred.
     const L = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
-    const margin = Math.min(0.1, L / 2);
-    const t = Math.max(
-      margin,
-      Math.min(L - margin, (p.x - wall.a.x) * u.x + (p.y - wall.a.y) * u.y),
-    );
+    const t = clampAlongWall((p.x - wall.a.x) * u.x + (p.y - wall.a.y) * u.y, L, spec.size[0] / 2);
     const onLine = { x: wall.a.x + u.x * t, y: wall.a.y + u.y * t };
     // The face that opens into the device's room; the stored point's side only as a fallback
     // (a wall dragged into the room can leave the stored point behind its centre line).

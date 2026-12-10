@@ -10,7 +10,8 @@ import type { Project } from '@floorplan/plan-schema';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { budgetTicks, fileBaseName, geometryKey, saveBlob } from './files';
-import { deviceCounts, downloadHaPackage } from './haPackage';
+import { deviceLinks } from '../ha/push';
+import { downloadHaPackage } from './haPackage';
 import './export.css';
 
 /** Stats follow edits, but not on every keystroke: building the GLB costs a full house build. */
@@ -125,7 +126,7 @@ export function ExportPanel({
     }
   };
 
-  const devices = deviceCounts(project);
+  const devices = deviceLinks(project);
   const ratio = stats ? Math.min(1, stats.byteSize / GLB_SIZE_BUDGET_BYTES) : 0;
   const over = stats ? stats.byteSize > GLB_SIZE_BUDGET_BYTES : false;
 

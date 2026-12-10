@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HaHttpError } from './client';
 import { HaProblem } from './errors';
 import type { LovelaceConfig } from './lovelace';
-import { type PushDeps, pushToHa } from './push';
+import { deviceLinks, type PushDeps, pushToHa } from './push';
 
 const project = {
   id: '0B3F2C1E-1111-4222-8333-944444444444',
@@ -126,6 +126,24 @@ describe('pushToHa', () => {
     },
   );
 
+  it('checks the dashboard HA saved, not the config it was sent', async () => {
+    const { deps, state } = fakeHa();
+    const ws = deps.ws.bind(deps);
+    deps.ws = async <T,>(msg: { type: string; [k: string]: unknown }): Promise<T> => {
+      // HA keeps an older config: the card never lands.
+      if (msg.type === 'lovelace/config/save') {
+        state.saves++;
+        return null as T;
+      }
+      return ws<T>(msg);
+    };
+    await expect(pushToHa(project, 'floorplan-3d', deps)).rejects.toMatchObject({
+      code: 'unknown',
+      message: expect.stringMatching(/exactly one card/),
+    });
+    expect(state.saves).toBe(1);
+  });
+
   it('keeps dashboard edits made in HA while the model was built and uploaded', async () => {
     const { deps, state } = fakeHa({ config: { views: [{ path: 'home', cards: [] }] } });
     deps.exportGlb = async () => {
@@ -185,5 +203,11 @@ describe('pushToHa', () => {
     await expect(pushToHa(project, 'floorplan-3d', deps)).rejects.toMatchObject({
       code: 'too-large',
     });
+  });
+});
+
+describe('deviceLinks', () => {
+  it('counts linked devices over all floors', () => {
+    expect(deviceLinks(twoFloorFixture())).toEqual({ linked: 2, total: 2 });
   });
 });

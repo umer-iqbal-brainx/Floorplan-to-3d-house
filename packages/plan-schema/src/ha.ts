@@ -22,6 +22,29 @@ interface ParsedUrl {
 }
 const UrlCtor = (globalThis as unknown as { URL: new (input: string) => ParsedUrl }).URL;
 
+/** The http(s) origin of `value` when it has nothing else (no path, query, fragment or user
+ * info), else null. */
+function bareOrigin(value: string): string | null {
+  let url: ParsedUrl;
+  try {
+    url = new UrlCtor(value.trim());
+  } catch {
+    return null;
+  }
+  const pathOk = url.pathname === '/' || url.pathname === '';
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    !pathOk ||
+    url.search ||
+    url.hash
+  ) {
+    return null;
+  }
+  return url.origin;
+}
+
 /**
  * HA base URL: http(s) origin only (no path, query, fragment or user info). Normalised to
  * `URL.origin`, so `http://localhost:8123/` becomes `http://localhost:8123`.
@@ -30,30 +53,25 @@ export const HaUrlSchema = z
   .string()
   .max(2048)
   .transform((value, ctx) => {
-    let url: ParsedUrl;
-    try {
-      url = new UrlCtor(value.trim());
-    } catch {
-      ctx.addIssue({ code: 'custom', message: 'Expected a URL like http://localhost:8123' });
-      return z.NEVER;
-    }
-    const pathOk = url.pathname === '/' || url.pathname === '';
-    if (
-      !['http:', 'https:'].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      !pathOk ||
-      url.search ||
-      url.hash
-    ) {
+    const origin = bareOrigin(value);
+    if (origin === null) {
       ctx.addIssue({
         code: 'custom',
         message: 'Expected only scheme, host and port, like http://localhost:8123',
       });
       return z.NEVER;
     }
-    return url.origin;
+    return origin;
   });
+
+/** OAuth client id of HA's login flow: an http(s) origin plus `/`, exactly. */
+const HaClientIdSchema = z
+  .string()
+  .max(2048)
+  .refine((value) => {
+    const origin = bareOrigin(value);
+    return origin !== null && value === `${origin}/`;
+  }, 'Expected the app origin plus /, like http://localhost:5173/');
 
 /** Opaque credential strings: printable ASCII, no whitespace. Never echoed in errors. */
 const secret = z
@@ -69,7 +87,7 @@ export const HaCredentialsSchema = z.discriminatedUnion('type', [
     type: z.literal('login'),
     refreshToken: secret,
     /** OAuth client id used for the login, the web app's own origin plus `/`. */
-    clientId: z.url({ protocol: /^https?$/ }).max(2048),
+    clientId: HaClientIdSchema,
   }),
 ]);
 

@@ -1,4 +1,4 @@
-import type { HaAuthType } from '@floorplan/plan-schema';
+import { type HaAuthType, HaUrlSchema } from '@floorplan/plan-schema';
 import {
   Auth,
   type Connection,
@@ -539,27 +539,19 @@ export class HaHttpError extends Error {
   }
 }
 
-/** `http://host:8123/` -> `http://host:8123`. Throws a HaProblem for anything else. */
+/**
+ * `http://host:8123/` -> `http://host:8123`, checked like the API's vault does (HaUrlSchema), so a
+ * path, query, fragment or user info is refused rather than dropped. Throws a HaProblem.
+ */
 export function normaliseHaUrl(raw: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new HaProblem(
-      'unreachable',
-      'Enter the Home Assistant address, like http://localhost:8123',
-    );
-  }
-  if (
-    !['http:', 'https:'].includes(url.protocol) ||
-    (url.pathname !== '/' && url.pathname !== '')
-  ) {
-    throw new HaProblem(
-      'unreachable',
-      'Enter only the Home Assistant address (scheme, host and port), like http://localhost:8123',
-    );
-  }
-  return url.origin;
+  const parsed = HaUrlSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  throw new HaProblem(
+    'unreachable',
+    raw.trim() === ''
+      ? 'Enter the Home Assistant address, like http://localhost:8123'
+      : 'Enter only the Home Assistant address (scheme, host and port), like http://localhost:8123',
+  );
 }
 
 function problemFor(err: unknown, haUrl: string): HaProblem {
