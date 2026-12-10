@@ -13,6 +13,7 @@ import {
   deviceLinks,
   pushToHa,
 } from './push';
+import { type RoomSyncResult, syncHaRooms } from './rooms';
 import { useHa } from './useHa';
 import './ha.css';
 
@@ -45,7 +46,13 @@ function saveChoice(projectId: string, value: string) {
 type Run =
   | { state: 'idle' }
   | { state: 'running'; step: PushStep }
-  | { state: 'done'; result: PushResult; dashboardTitle: string }
+  | {
+      state: 'done';
+      result: PushResult;
+      dashboardTitle: string;
+      /** Floors and rooms sync: null when off, `error` when it failed after the push. */
+      rooms: RoomSyncResult | { error: string } | null;
+    }
   | { state: 'failed'; step: PushStep; problem: HaProblem };
 
 /**
@@ -60,6 +67,8 @@ export function PushPanel({ project }: { project: Project }) {
   const [choice, setChoice] = useState<string>(() => loadChoice(project.id) ?? APP_DASHBOARD);
   const [run, setRun] = useState<Run>({ state: 'idle' });
   const [creating, setCreating] = useState(false);
+  const [syncRooms, setSyncRooms] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const links = useMemo(() => deviceLinks(project), [project]);
 
   const loadDashboards = useCallback(async () => {
@@ -132,10 +141,23 @@ export function PushPanel({ project }: { project: Project }) {
           setRun({ state: 'running', step: s });
         },
       );
+      let rooms: RoomSyncResult | { error: string } | null = null;
+      if (syncRooms) {
+        // The card is saved by now: a failed sync is reported, not a failed push.
+        setSyncing(true);
+        try {
+          rooms = await syncHaRooms(project, (msg) => client.ws(msg));
+        } catch (err) {
+          rooms = { error: toHaProblem(err).message };
+        } finally {
+          setSyncing(false);
+        }
+      }
       setRun({
         state: 'done',
         result,
         dashboardTitle: selected?.title ?? 'Overview',
+        rooms,
       });
     } catch (err) {
       setRun({ state: 'failed', step, problem: toHaProblem(err) });
@@ -218,6 +240,22 @@ export function PushPanel({ project }: { project: Project }) {
               : `${links.linked} of ${links.total} devices linked to entities.`}
           </p>
 
+          <label className="check ha-check">
+            <input
+              type="checkbox"
+              checked={syncRooms}
+              disabled={running}
+              onChange={(e) => setSyncRooms(e.target.checked)}
+            />
+            <span>
+              Sync floors and rooms to Home Assistant
+              <small className="muted">
+                Adds missing floors and areas, and puts linked devices that have no area in their
+                room. Nothing set in Home Assistant is moved.
+              </small>
+            </span>
+          </label>
+
           <button
             type="button"
             className="btn btn-primary"
@@ -259,6 +297,11 @@ export function PushPanel({ project }: { project: Project }) {
         </ol>
       ) : null}
 
+      {syncing ? (
+        <p className="muted" role="status">
+          Syncing floors and rooms...
+        </p>
+      ) : null}
       {run.state === 'failed' ? (
         <p className="ha-note" data-tone="error" role="alert">
           {run.problem.message}
@@ -284,6 +327,7 @@ export function PushPanel({ project }: { project: Project }) {
           </a>
         </p>
       ) : null}
+      {run.state === 'done' && run.rooms ? <RoomsNote rooms={run.rooms} /> : null}
       {run.state === 'done' && run.result.missingEntities.length > 0 ? (
         <MissingEntitiesNote ids={run.result.missingEntities} />
       ) : null}
@@ -299,6 +343,36 @@ function MissingEntitiesNote({ ids }: { ids: string[] }) {
       Home Assistant has no {one ? 'entity' : 'entities'} {ids.join(', ')}, so{' '}
       {one ? 'that device was' : 'those devices were'} left off the card. Link {one ? 'it' : 'them'}{' '}
       to an existing entity and push again.
+    </p>
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What the floors and rooms sync did, or why it failed. */
+function RoomsNote({ rooms }: { rooms: RoomSyncResult | { error: string } }) {
+  if ('error' in rooms) {
+    return (
+      <p className="ha-note" data-tone="warn" role="status">
+        The card is on the dashboard, but floors and rooms were not synced: {rooms.error}
+      </p>
+    );
+  }
+  const parts = [
+    rooms.floorsCreated.length ? `added ${plural(rooms.floorsCreated.length, 'floor')}` : '',
+    rooms.areasCreated.length ? `added ${plural(rooms.areasCreated.length, 'area')}` : '',
+    rooms.areasPutOnFloor.length
+      ? `put ${plural(rooms.areasPutOnFloor.length, 'area')} on a floor`
+      : '',
+    rooms.entitiesAssigned.length
+      ? `placed ${plural(rooms.entitiesAssigned.length, 'device')} in their room`
+      : '',
+  ].filter(Boolean);
+  const kept = rooms.skipped.filter((s) => s.reason === 'has-area').length;
+  return (
+    <p className="ha-note" data-tone="ok" role="status">
+      Floors and rooms: {parts.length ? parts.join(', ') : 'already up to date'}.
+      {kept ? ` ${plural(kept, 'device')} already had an area in Home Assistant and kept it.` : ''}
     </p>
   );
 }

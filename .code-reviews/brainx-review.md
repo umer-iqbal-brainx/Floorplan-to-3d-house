@@ -1,15 +1,13 @@
 ---
-diff_hash: fb60ab0efc790fbe624dbaeeb1e4ce8ed56e79885401effd85abf173416b5cb4
-reviewed_at: 2026-12-10T09:06:32Z
+diff_hash: f7d0bde468bf4f297a20d0b43b2cc2a493fc66850013044ccd1968139ec2b312
+reviewed_at: 2026-12-10T09:14:13Z
 ---
 
 ## Summary
 
-Makes each floor a floor3d-card level. `buildExportScene` gains a `levels` option (off by default) that prefixes every node under each `Floor_N` group, the group included, with `lvlNNN` by its position from the bottom; `House` and `Roof` stay unprefixed. `levelPrefix`, `stripLevelPrefix` and `LEVEL_PREFIX` are exported from `@floorplan/geometry`. `HA_GLB_OPTIONS` turns `levels` on, the card config adds `initialLevel: 0` and `hideLevelsMenu: 'no'` (golden YAML updated), and the API's stale-export check (`glbNodeNames`) strips the prefix before comparing `object_id`s, so older unprefixed exports still pass. `buildCardConfig` still reads names from `buildHouse` (no prefixes), so `object_id`s stay plain, which matches the card stripping the 6 characters on load. Docs (export, ha-package, floor3d-card spike rule 7) are updated.
+Adds an optional "Sync floors and rooms to Home Assistant" step after a push. `apps/web/src/ha/rooms.ts` reads the HA floor, area, entity and device registries, plans (pure `planRoomSync`) which floors and areas to reuse by name or create, adds the floor name to room labels used on more than one floor, puts reused floorless areas on our floor, and gives linked entities their room as area only when neither the entity nor its HA device has one. `syncHaRooms` then runs the plan over the websocket. `PushPanel` gets a checkbox (on by default), runs the sync after the card is saved, reports a sync failure as a note rather than a failed push, and shows a `RoomsNote` summary. CSS for the checkbox and docs (`docs/ha-connect.md`) are updated. Tests cover the planner and the call order of the sync.
 
-Stack: NestJS (`apps/api`) plus TypeScript packages (`packages/geometry`, `packages/ha-card`). Scope: all changes (already staged with `git add -A`). The existing review file belonged to the already committed ac79a74, so this is a fresh review. Verified locally: geometry + ha-card tests (135 + 19) pass, `apps/api` `test/ha-package.test.ts` (9) passes, `pnpm -r typecheck` is clean. Other `HA_GLB_OPTIONS` consumers (`apps/web/src/export/haPackage.ts`, `apps/web/src/ha/PushPanel.tsx`) only export and upload/push the GLB and do no name checks of their own, so they need no change.
-
-Note (not a finding, already disclosed in `docs/ha-package.md` and the spike doc): the level rules come from reading the card v1.5.3 source and are not yet checked in a running Home Assistant. Because `levels` is now on by default for the HA export, a mismatch with the real card (for example, if it did not strip the prefix) would break every binding, so the Docker Home Assistant check is worth doing before release.
+Stack: React (`apps/web`). Scope: all changes (already staged with `git add -A`). The previous review file belonged to the already committed b4c6936, so this is a fresh review. Verified locally: `apps/web` `vitest run src/ha` (6 files, 38 tests) passes and `tsc --noEmit` is clean. The push check already requires an admin account, which the registry calls need.
 
 ## Findings
 
@@ -17,28 +15,29 @@ Note (not a finding, already disclosed in `docs/ha-package.md` and the spike doc
 
 ### High (0)
 
-### Medium (0)
-
-### Low (1)
-- **packages/ha-card/test/card.test.ts:238** — The test rebuilds the level prefix inline (`` `lvl${String(level).padStart(3, '0')}` ``) instead of using the `levelPrefix` helper exported from `@floorplan/geometry`, which the same file already imports from (`stripLevelPrefix`) and which `packages/geometry/test/export.test.ts` uses. *(consistency)*
+### Medium (2)
+- **apps/web/src/ha/rooms.ts:79** — `nameKey` (trim, collapse spaces, lowercase) is looser than Home Assistant's own name uniqueness rule for floors and areas (`normalize_name`: NFKD, casefold, all spaces removed), so names HA treats as the same are seen as different here. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: Duplicates the prefix format in a second place; if the format ever changes, this assertion would need a separate edit. Import `levelPrefix` alongside `stripLevelPrefix` and write `expect(prefixes![0], e.object_id).toBe(levelPrefix(level))`. No functional impact.
+  - ai_reasoning: Example: HA already has an area `Livingroom`, the plan has a room `Living room`. `haAreaByName` misses it, the planner chooses `create`, HA rejects `config/area_registry/create` because the name is in use, and `syncHaRooms` throws partway through. Every later area and every entity assignment is then skipped on each push, with only an HA error message shown. Matching HA's rule (for example `s.normalize('NFKD').toLowerCase().replace(/\s+/g, '')` for the key, keeping the display name as is) would reuse the existing area instead.
+
+- **apps/web/src/ha/rooms.ts:88** — Plan floor names are not unique (the schema only enforces unique `index`, `packages/plan-schema/src/model.ts:314`), but `planRoomSync` gives each plan floor its own `create` step. *(correctness)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Two floors both named `Floor` (or `Upper`) with no matching HA floor produce two `config/floor_registry/create` calls with the same name; HA rejects the second, so the sync aborts before any area is created and fails the same way on every push. Dedupe floor steps by `nameKey(name)` (map later floors to the first one's HA floor) or make the HA name unique (for example add the level), and add a test for it.
+
+### Low (1)
+- **apps/web/src/ha/PushPanel.tsx:143** — While `syncHaRooms` runs (four registry reads plus one sequential websocket call per created floor, area and assigned entity), the panel still shows the last push step as running and gives no sign that the rooms sync is in progress. *(ux)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Functionally correct, the button stays disabled and the result appears at the end. On a large plan the save step seems to hang for a while. A short "Syncing floors and rooms" status (an extra step or a note) would make the wait clear.
 
 ## Reviewed files
 - .code-reviews/brainx-review.md (previous review, replaced)
-- apps/api/src/ha-package/package.ts
-- apps/api/test/ha-package.test.ts
-- docs/export.md
-- docs/ha-package.md
-- docs/spikes/floor3d-card.md
-- packages/geometry/src/export/index.ts
-- packages/geometry/src/export/scene.ts
-- packages/geometry/test/export.test.ts
-- packages/ha-card/src/config.ts
-- packages/ha-card/src/index.ts
-- packages/ha-card/src/model.ts
-- packages/ha-card/test/card.test.ts
-- packages/ha-card/test/golden/appliances.yaml
-- packages/ha-card/test/golden/rich.yaml
-- packages/ha-card/test/golden/two-floor.yaml
+- apps/web/src/ha/PushPanel.tsx
+- apps/web/src/ha/ha.css
+- apps/web/src/ha/rooms.test.ts (run: pass)
+- apps/web/src/ha/rooms.ts
+- docs/ha-connect.md
+
+Context used: apps/web/src/ha/entities.ts (`HaDevice`, `HaEntityEntry`), apps/web/src/ha/client.ts (`ws`), apps/web/src/ha/push.ts, packages/plan-schema/src/model.ts (floor validation).

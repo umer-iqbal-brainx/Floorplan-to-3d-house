@@ -92,10 +92,21 @@ In a project, the sidebar's **Home Assistant** section:
 1. Pick a dashboard. **Create a Floor Plan 3D dashboard** makes `/floorplan-3d` (UI-managed). YAML dashboards are listed but cannot be picked.
 2. Select **Push to Home Assistant**. The steps show as they run:
    1. Check: integration installed, admin account, dashboard writable.
-   2. Build the model: `exportGlb(project, HA_GLB_OPTIONS)` (no roof, no ceilings, so the card's top view sees the rooms).
+   2. Build the model: `exportGlb(project, HA_GLB_OPTIONS)` (no roof, no ceilings, so the card's top view sees the rooms; each floor is a card level, so the card shows one floor at a time with a button per floor, opening on the lowest).
    3. Upload to `/config/www/floorplan3d/<project id>/home.glb` through the companion integration.
    4. Add or replace the floor3d-card (`buildCardConfig` from `@floorplan/ha-card`) with `objfile: home.glb?v=<content hash>`, then `lovelace/config/save`.
 3. **Open the dashboard** goes to the view with the card.
+
+### Floors and rooms
+
+**Sync floors and rooms to Home Assistant** (on by default) runs after the card is saved (`apps/web/src/ha/rooms.ts`):
+
+- Each floor becomes an HA floor (`level` = floor index), each named room an HA area on that floor. An HA floor or area with the same name (case and extra spaces ignored) is reused, so a re-push creates nothing new.
+- A room name used on more than one floor gets the floor name added, for example `Bedroom (First floor)`, because HA area names are unique. Unnamed rooms are skipped.
+- A reused area with no floor is put on ours; one already on another floor stays there.
+- A linked entity gets its room as area only when neither the entity nor its HA device has an area. Nothing set in HA is moved or renamed, and nothing is deleted.
+
+HA's own area dashboards, voice commands ("turn off the lights upstairs") and automations then follow the house as drawn. If the sync fails, the card is still pushed and the result says why. Entities without a registry entry (YAML entities without a `unique_id`) cannot get an area.
 
 Re-push replaces the file and the card in place (also if you moved the card to another view, section or stack); extra copies are removed. The `?v=` hash changes with the model, so HA's 31-day `/local` cache never shows an old model. Device links come from the project every time. A link to an entity Home Assistant does not have (renamed or deleted) is left off the card and named in the push result: floor3d-card stops drawing the whole model when one bound entity has no state.
 
@@ -130,7 +141,7 @@ If nothing in the dashboard matches, the card goes on a panel view `fp3d-<projec
 - The card comes from `buildCardConfig` (`@floorplan/ha-card`, see `docs/ha-package.md`): device links from the project replace the card's entities on every push, and `camera_target` is the model's centre, so the card orbits the house rather than the card's default origin.
 - One HA connection for the app (single user).
 - UI-managed dashboards only. The default Overview is only written after you take control of it in HA. A UI dashboard with no stored config yet (for example just created) starts from an empty config.
-- Old model folders in HA are never deleted.
+- Old model folders in HA are never deleted. Neither are HA floors or areas, even after a room is renamed or removed in the plan.
 - The integration needs its own repository before HACS can install it.
 - The entity list loads on connect and on Test connection; it does not follow live changes in HA.
 - A login session ends when HA's refresh token is revoked or expires (HA default: 90 days unused). The app then asks you to connect again.
