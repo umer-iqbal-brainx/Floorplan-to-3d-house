@@ -16,31 +16,18 @@
 /* --- Connect page ------------------------------------------------------------------------- */
 
 .ha-page {
-  width: 100%;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: var(--fp-space-6) var(--fp-space-4);
-  overflow-y: auto;
+  max-width: var(--fp-page-width-wide);
 }
 
-.ha-page-head h1 {
-  font-size: var(--fp-text-2xl);
-  font-stretch: 85%;
-}
-
-.ha-page-head .lede {
-  margin: var(--fp-space-1) 0 var(--fp-space-5);
-  color: var(--fp-color-graphite);
-  max-width: 62ch;
-}
-
+/* The connection wire, drawn on a strip of drafting sheet: the two ends as title blocks, the
+   wire between them, and the state written on a tag under the wire. */
 .ha-link {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, auto) minmax(48px, 1fr) minmax(0, auto);
   align-items: center;
-  gap: var(--fp-space-3);
+  row-gap: var(--fp-space-3);
   margin: 0 0 var(--fp-space-5);
-  padding: var(--fp-space-4) var(--fp-space-5);
+  padding: var(--fp-space-5);
   border: 1px solid var(--fp-color-rule);
   border-radius: var(--fp-radius-md);
   background-color: var(--fp-color-sheet);
@@ -54,19 +41,21 @@
 .ha-link-end {
   display: flex;
   flex-direction: column;
-  padding: var(--fp-space-2) var(--fp-space-3);
+  gap: 2px;
+  min-width: 0;
+  padding: var(--fp-space-3) var(--fp-space-4);
   border: 1.5px solid var(--fp-color-ink);
   border-radius: var(--fp-radius-sm);
   background: var(--fp-color-sheet);
-  min-width: 0;
 }
 
 .ha-link-role {
-  font-size: var(--fp-text-xs);
+  font-size: var(--fp-text-sm);
   color: var(--fp-color-graphite);
 }
 
 .ha-link-host {
+  font-size: var(--fp-text-lg);
   font-weight: var(--fp-weight-bold);
   font-stretch: 88%;
   font-variant-numeric: tabular-nums;
@@ -87,8 +76,8 @@
 }
 
 .ha-link-wire span {
-  left: 6px;
-  right: 6px;
+  left: 0;
+  right: 0;
   border-top: 2px dashed var(--fp-color-rule-strong);
   transform: translateY(-50%);
   transition: border-color var(--fp-duration);
@@ -97,20 +86,23 @@
 .ha-link-wire::before,
 .ha-link-wire::after {
   content: '';
-  width: 8px;
-  height: 8px;
-  margin-top: -4px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border: 2px solid var(--fp-color-rule-strong);
   border-radius: 50%;
-  background: var(--fp-color-rule-strong);
-  transition: background-color var(--fp-duration);
+  background: var(--fp-color-sheet);
+  transition:
+    background-color var(--fp-duration),
+    border-color var(--fp-duration);
 }
 
 .ha-link-wire::before {
-  left: 0;
+  left: -5px;
 }
 
 .ha-link-wire::after {
-  right: 0;
+  right: -5px;
 }
 
 .ha-link[data-state='up'] .ha-link-wire span {
@@ -120,6 +112,7 @@
 
 .ha-link[data-state='up'] .ha-link-wire::before,
 .ha-link[data-state='up'] .ha-link-wire::after {
+  border-color: var(--fp-color-primary);
   background: var(--fp-color-primary);
 }
 
@@ -128,7 +121,7 @@
 }
 
 .ha-link[data-state='broken'] .ha-link-wire::after {
-  background: var(--fp-color-danger);
+  border-color: var(--fp-color-danger);
 }
 
 .ha-link[data-state='pending'] .ha-link-wire span {
@@ -142,24 +135,57 @@
   }
 }
 
+/* The state tag: text first, colour second. */
 .ha-link figcaption {
   grid-column: 1 / -1;
-  text-align: center;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fp-space-2);
+  padding: var(--fp-space-1) var(--fp-space-3);
+  border: 1px solid var(--fp-color-rule);
+  border-radius: 999px;
+  background: var(--fp-color-sheet);
   font-size: var(--fp-text-sm);
+  font-weight: var(--fp-weight-medium);
   color: var(--fp-color-graphite);
+  text-align: center;
+}
+
+.ha-link figcaption::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
 }
 
 .ha-link[data-state='up'] figcaption {
+  border-color: transparent;
+  background: var(--fp-color-ok-wash);
+  color: var(--fp-color-ok);
+}
+
+.ha-link[data-state='up'] figcaption::before {
+  background: currentColor;
+}
+
+.ha-link[data-state='pending'] figcaption {
+  border-color: transparent;
+  background: var(--fp-color-primary-wash);
   color: var(--fp-color-primary);
 }
 
 .ha-link[data-state='broken'] figcaption {
+  border-color: transparent;
+  background: var(--fp-color-danger-wash);
   color: var(--fp-color-danger);
 }
 
 .ha-alert {
   margin: 0 0 var(--fp-space-4);
-  padding: var(--fp-space-2) var(--fp-space-3);
+  padding: var(--fp-space-3) var(--fp-space-4);
   border-left: 3px solid currentColor;
   border-radius: var(--fp-radius-sm);
   background: var(--fp-color-danger-wash);
@@ -174,69 +200,34 @@
 
 .ha-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: var(--fp-space-4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--fp-space-5);
   align-items: start;
 }
 
 @media (max-width: 760px) {
   .ha-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ha-link {
-    grid-template-columns: 1fr;
-    padding: var(--fp-space-3);
+    padding: var(--fp-space-4) var(--fp-space-3);
   }
 
-  .ha-link-wire {
-    height: 28px;
-    width: 12px;
-    justify-self: center;
+  .ha-link-end {
+    padding: var(--fp-space-2) var(--fp-space-3);
   }
 
-  .ha-link-wire span {
-    left: 50%;
-    right: auto;
-    top: 6px;
-    bottom: 6px;
-    border-top: 0;
-    border-left: 2px dashed var(--fp-color-rule-strong);
-    transform: translateX(-50%);
-  }
-
-  .ha-link[data-state='up'] .ha-link-wire span {
-    border-left-style: solid;
-    border-left-color: var(--fp-color-primary);
-  }
-
-  .ha-link[data-state='broken'] .ha-link-wire span {
-    border-left-color: var(--fp-color-danger);
-  }
-
-  .ha-link-wire::before,
-  .ha-link-wire::after {
-    left: 50%;
-    margin-left: -4px;
-  }
-
-  .ha-link-wire::before {
-    top: 0;
-    margin-top: 0;
-  }
-
-  .ha-link-wire::after {
-    top: auto;
-    bottom: 0;
-    right: auto;
+  .ha-link-host {
+    font-size: var(--fp-text-md);
   }
 }
 
 .ha-card {
   display: flex;
   flex-direction: column;
-  gap: var(--fp-space-3);
-  padding: var(--fp-space-4);
+  gap: var(--fp-space-4);
+  padding: var(--fp-space-5);
   border: 1px solid var(--fp-color-rule);
   border-radius: var(--fp-radius-md);
   background: var(--fp-color-sheet);
@@ -244,31 +235,69 @@
 }
 
 .ha-card h2 {
-  font-size: var(--fp-text-lg);
+  font-size: var(--fp-text-xl);
+  font-stretch: 88%;
 }
 
 .ha-card form {
   display: flex;
   flex-direction: column;
-  gap: var(--fp-space-3);
+  gap: var(--fp-space-4);
 }
 
 .ha-card p {
   margin: 0;
 }
 
-.ha-method {
-  align-self: flex-start;
+.ha-card .field {
+  gap: var(--fp-space-2);
+  font-weight: var(--fp-weight-medium);
 }
 
-.ha-method button {
-  min-height: var(--fp-control-height);
+.ha-card .field input {
+  min-height: var(--fp-control-height-lg);
   padding: 0 var(--fp-space-3);
+  font-size: var(--fp-text-md);
+  font-weight: var(--fp-weight-regular);
+  color: var(--fp-color-ink);
 }
 
-.ha-method button[aria-checked='true'] {
+.ha-card .field .muted {
+  font-weight: var(--fp-weight-regular);
+}
+
+/* Sign-in method: two equal halves of one control. */
+.segmented.ha-method {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: stretch;
+}
+
+.segmented.ha-method button {
+  min-height: var(--fp-control-height-lg);
+  padding: 0 var(--fp-space-3);
+  font-weight: var(--fp-weight-medium);
+  transition:
+    background-color var(--fp-duration),
+    color var(--fp-duration);
+}
+
+.segmented.ha-method button:hover:not([aria-checked='true']) {
+  background: var(--fp-color-sheet-sunken);
+}
+
+.segmented.ha-method button:focus-visible {
+  position: relative;
+  box-shadow: inset 0 0 0 2px var(--fp-color-primary);
+}
+
+.segmented.ha-method button[aria-checked='true'] {
   background: var(--fp-color-primary);
   color: var(--fp-color-on-primary);
+}
+
+.segmented.ha-method button[aria-checked='true']:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--fp-color-primary), inset 0 0 0 4px var(--fp-color-sheet);
 }
 
 .ha-actions {
@@ -277,20 +306,33 @@
   gap: var(--fp-space-2);
 }
 
+.ha-actions .btn {
+  min-height: var(--fp-control-height-lg);
+  padding: 0 var(--fp-space-4);
+}
+
+/* Facts as ruled rows, like a title block. */
 .ha-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: var(--fp-space-2) var(--fp-space-4);
+  column-gap: var(--fp-space-5);
   margin: 0;
+  border-top: 1px solid var(--fp-color-rule);
+}
+
+.ha-facts dt,
+.ha-facts dd {
+  padding: var(--fp-space-3) 0;
+  border-bottom: 1px solid var(--fp-color-rule);
 }
 
 .ha-facts dt {
   color: var(--fp-color-graphite);
-  font-size: var(--fp-text-sm);
 }
 
 .ha-facts dd {
   margin: 0;
+  font-weight: var(--fp-weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -305,25 +347,53 @@
 }
 
 .ha-security {
-  padding-top: var(--fp-space-3);
-  border-top: 1px solid var(--fp-color-rule);
+  padding: var(--fp-space-3) var(--fp-space-4);
+  border-radius: var(--fp-radius-sm);
+  background: var(--fp-color-paper);
 }
 
+/* Setup steps: a real sequence, so numbered; a done step's number turns into a filled mark. */
 .ha-setup ol {
   display: flex;
   flex-direction: column;
-  gap: var(--fp-space-3);
+  gap: var(--fp-space-5);
   margin: 0;
-  padding-left: var(--fp-space-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: ha-step;
 }
 
-.ha-setup li::marker {
+.ha-setup li {
+  position: relative;
+  padding-left: 40px;
+  counter-increment: ha-step;
+}
+
+.ha-setup li::before {
+  content: counter(ha-step);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--fp-color-rule-strong);
+  border-radius: 50%;
+  background: var(--fp-color-sheet);
+  font-size: var(--fp-text-sm);
   font-weight: var(--fp-weight-bold);
   color: var(--fp-color-graphite);
 }
 
-.ha-setup li[data-done='true']::marker {
-  color: var(--fp-color-ok);
+.ha-setup li[data-done='true']::before {
+  border-color: var(--fp-color-ok);
+  background: var(--fp-color-ok);
+  color: var(--fp-color-on-primary);
+}
+
+.ha-setup strong {
+  color: var(--fp-color-ink);
 }
 
 .ha-setup code,
@@ -331,21 +401,40 @@
   font-size: var(--fp-text-sm);
 }
 
+.ha-setup li > code {
+  overflow-wrap: anywhere;
+}
+
 .ha-copy {
   display: flex;
-  align-items: flex-start;
-  gap: var(--fp-space-2);
+  flex-direction: column;
+  gap: var(--fp-space-1);
   margin-top: var(--fp-space-2);
-  padding: var(--fp-space-2) var(--fp-space-2) var(--fp-space-2) var(--fp-space-3);
+  padding: var(--fp-space-3) var(--fp-space-2) var(--fp-space-2) var(--fp-space-3);
   border: 1px solid var(--fp-color-rule);
   border-radius: var(--fp-radius-sm);
   background: var(--fp-color-paper);
 }
 
+.ha-copy .btn {
+  align-self: flex-end;
+}
+
 .ha-copy pre {
   flex: 1;
+  min-width: 0;
   margin: 0;
   overflow-x: auto;
+}
+
+@media (max-width: 760px) {
+  .ha-card {
+    padding: var(--fp-space-4);
+  }
+
+  .ha-setup li {
+    padding-left: 36px;
+  }
 }
 
 /* --- Entity picker ------------------------------------------------------------------------ */

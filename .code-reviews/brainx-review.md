@@ -1,21 +1,20 @@
 ---
-diff_hash: 9e4e5c2fadb008c9620e19081f036f6b049eb83927c630b7e76b621025220ad3
-reviewed_at: 2026-12-10T14:17:10Z
+diff_hash: ae05a3d04b5a54453f7c44b7db006279dce603db32333a06a16acd812a914643
+reviewed_at: 2026-12-10T15:26:52Z
+stack: React
 ---
 
 ## Summary
 
-Stack: NestJS (apps/api, `@nestjs/core`) detection module, plus the prompt doc. Scope: all changes (staged with `git add -A`; the local `.claude/launch.json` change was set aside first so it is not part of this commit). Fresh review: no review file was present on `dev`.
+Stack: React (apps/web, `react` in dependencies; no NestJS marker in this package). Scope: all staged changes (no unstaged changes). Fresh review: the review file on `dev` belonged to e7c293b and was replaced.
 
-The AI floor plan reading now also finds open areas: gardens, open spaces and porches.
-- Prompt (`docs/ai-extraction-prompt.md`, mirrored in `prompt.ts`): a new "Open areas" section lists the labels for each kind, asks for the outline as drawn, says never to add walls for fences, railings or paving edges, and asks whether a porch is covered. Pass 2 is told to keep open areas and never add walls around them.
-- Output schema: rooms get `kind` (`room`, `garden`, `open_space`, `porch`) and `covered` (boolean or null).
-- Raw parse: both fields default (`room`, `null`), so answers from before this change still parse as walled rooms.
-- Mapping: a non-`room` kind becomes `openKind`; `covered: true` is kept only for a porch (the plan schema allows a cover only on a porch), so the draft always passes `PlanDocSchema`.
+Redesign of the Projects (home) and Home Assistant connect screens, light theme only, on shared tokens.
+- Tokens: new `--fp-text-3xl`, `--fp-space-8`, `--fp-control-height-lg` (44 px), `--fp-header-height`, `--fp-page-width`, `--fp-page-width-wide`.
+- Header (shared with the editor): quiet text nav with a blueline underline on the current page, server status as a pill (dot only under 560 px, text kept for screen readers), brand name visually hidden under 420 px only when "All projects" is shown. Header grows from 48 to 56 px.
+- Projects: shared `.page` / `.page-head` layout; create form in a sheet with a visible label (aria-label "New project name" kept, so the accessible name still contains the visible label); readable neutral disabled state; list as one ruled sheet, each row a stretched link with a small building-section glyph (one slab per floor, max 4); Delete stays a separate button above the link, still calls `window.confirm` before deleting; empty state with the glyph.
+- Home Assistant: same page layout; connection wire with a state tag (text plus colour), facts as ruled rows, 44 px inputs and sign-in method halves, numbered setup steps with a filled mark when done, copy block with the button under the code. Selectors raised to `.segmented.ha-method` because `styles.css` and `ha.css` have equal specificity and load order is not guaranteed.
 
-Checks run: `pnpm test` (all packages; api 111 passed, including new open-area mapping and prompt tests and the doc-vs-code drift test), `pnpm typecheck` clean, `pnpm lint` clean apart from the existing warning in `apps/web/src/editor/keys.ts`.
-
-Checked and found fine: the editor keeps open areas on wall edits (`withRooms` leaves rooms with `openKind` alone), so AI open areas are not dropped when the draft loads; devices in an open area still get a room through `roomAt`. Not verified: a real Claude run on a plan with a garden or porch (prompt quality is untested end to end).
+Checked: labels and aria used by tests are unchanged; web tests 239 passed; typecheck clean; lint clean apart from the existing warning in `apps/web/src/editor/keys.ts`; prettier clean. In the browser (1280 and 375 wide): no horizontal scroll, keyboard focus ring visible on rows (via `:has(:focus-visible)`) and on Delete, hit-testing puts Delete above the row link, Delete still asks before deleting. The disconnected form was checked with a scratch Vite config that stubs the vault status (no change to Home Assistant). Note: the row focus ring relies on `:has()` (supported by current Chrome, Safari, Firefox).
 
 ## Findings
 
@@ -28,11 +27,9 @@ Checked and found fine: the editor keeps open areas on wall edits (`withRooms` l
 ### Low (0)
 
 ## Reviewed files
-- apps/api/src/detection/postprocess.ts
-- apps/api/src/detection/prompt.ts
-- apps/api/src/detection/raw-schema.ts
-- apps/api/src/detection/to-plan-doc.ts
-- apps/api/src/detection/types.ts
-- apps/api/test/detection.mapping.test.ts
-- apps/api/test/detection.postprocess.test.ts
-- docs/ai-extraction-prompt.md
+- apps/web/src/App.tsx
+- apps/web/src/ha/ConnectPage.tsx
+- apps/web/src/ha/ha.css
+- apps/web/src/projects/ProjectList.tsx
+- apps/web/src/styles.css
+- apps/web/src/styles/tokens.css
