@@ -1,11 +1,13 @@
 ---
-diff_hash: f69652c61694a122071ce87797e31e8181e54ee26420c332d46b0fefffc67cf7
-reviewed_at: 2026-12-10T12:03:46Z
+diff_hash: 4cb47aedc590ab197c64466d8edcfecd32096db7cd4f7cf57b4b034c0f1f7ca6
+reviewed_at: 2026-12-10T12:18:21Z
 ---
 
 ## Summary
 
-Stack: no marker in `packages/geometry` (TypeScript + three.js library, no React/NestJS/Express dependency), so this is a generic review (correctness, security, obvious bugs). Free-standing devices (and wall devices whose wall is gone) now flip their frame normal `n` so it points toward the centre of the room's bounding box, so a floor TV shows its screen to the room instead of to the nearby wall. A new `boxCentre` helper sits next to `longAxis`. A test moves the kitchen floor TV next to the north wall and checks that the screen is on the room side of the frame. Offsets match (`p` and `roomPolygon` both include `floor.offset`); the empty fallback polygon is guarded by `length > 2`; mirrored frames were already produced by the wall branch (`side = -1`), so winding is handled. Geometry tests pass (135/135). The previous review file is removed from the index as part of the new cycle. Scope: all changes (staged with `git add -A`).
+Stack: React (apps/web), with TypeScript packages (geometry, ha-card). Scope: all changes (staged with `git add -A`).
+
+HA room sync now places the HA device (not the entity) in its area when the entity has a device, avoids putting one HA device in two rooms, and keeps going when HA refuses a single update (reported as `failed` with HA's message, shown as a warning in the push panel). Covers get a 20 cm placeholder, a teal colour binding while open/moving, and a toggle gesture; docs and golden YAML updated. Affected tests pass (169/169 across rooms, ha-card, geometry).
 
 ## Findings
 
@@ -13,15 +15,34 @@ Stack: no marker in `packages/geometry` (TypeScript + three.js library, no React
 
 ### High (0)
 
-### Medium (0)
-
-### Low (1)
-- **packages/geometry/src/devices.ts:321** — Bounding-box centre can point the wrong way in non-convex rooms *(correctness)*
+### Medium (1)
+- **apps/web/src/ha/PushPanel.tsx:375** — When every assignment fails and nothing else changed, the note reads "Floors and rooms: already up to date. Home Assistant did not let us place ...", which contradicts itself. *(correctness)*
   - status: open
   - dev_reasoning: N/A
-  - ai_reasoning: In an L-shaped or U-shaped room the bounding-box centre can sit outside the room, or on the far side of a wall from the device. A floor TV in one arm of an L can then turn its screen toward the inner corner wall. It is a cosmetic orientation choice with no data impact. A sturdier check: probe a short step along `+n` and `-n` with `pointInPolygon` (as the wall branch does with `ROOM_PROBE_M`) and keep the bbox centre only as the tie-breaker.
+  - ai_reasoning: `parts` is empty when all `assign` steps land in `skipped` with reason `failed`, so the fallback "already up to date" is printed next to the failure sentence. Use a different fallback (or omit it) when `failed.length > 0`.
+
+### Low (3)
+- **apps/web/src/ha/rooms.ts:189** — An entity skipped because a sibling entity of the same HA device is going to another room is reported as `has-area`, so the panel says it "already had an area in Home Assistant and kept it", which is not true: it had none and now follows its device into the sibling's room. *(consistency)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Consider a distinct reason (e.g. `device-elsewhere`) or wording that covers this case, so the user knows why the device did not land in the drawn room.
+- **apps/web/src/ha/rooms.ts:275** — The catch swallows every error, including a dropped WebSocket, so a connection loss mid-loop turns into N `failed` entries with the same message instead of the single "floors and rooms were not synced" error the panel showed before. *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Only catch HA command refusals (objects with a `code`), or stop the loop on a connection error, so a transport failure is reported once.
+- **apps/web/src/ha/PushPanel.tsx:378** — With several refused updates only the first HA message is shown, joined to all entity ids, which implies they all failed for the same reason. *(maintainability)*
+  - status: open
+  - dev_reasoning: N/A
+  - ai_reasoning: Show the message per entity, or only claim a shared reason when the messages match.
 
 ## Reviewed files
-- .code-reviews/brainx-review.md (deleted, previous review cycle; not reviewed)
+- .code-reviews/brainx-review.md (deleted, previous review file; not reviewed)
+- apps/web/src/ha/PushPanel.tsx
+- apps/web/src/ha/rooms.test.ts
+- apps/web/src/ha/rooms.ts
+- docs/ha-connect.md
+- docs/ha-package.md
 - packages/geometry/src/devices.ts
-- packages/geometry/test/house.test.ts
+- packages/ha-card/src/config.ts
+- packages/ha-card/test/card.test.ts
+- packages/ha-card/test/golden/appliances.yaml

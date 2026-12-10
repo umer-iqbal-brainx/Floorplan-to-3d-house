@@ -1,6 +1,7 @@
 import { twoFloorFixture } from '@floorplan/geometry';
 import type { Project } from '@floorplan/plan-schema';
 import { describe, expect, it } from 'vitest';
+import { HaProblem } from './errors';
 import { type RegistrySnapshot, nameKey, planRoomSync, syncHaRooms } from './rooms';
 
 const empty = (): RegistrySnapshot => ({ floors: [], areas: [], entities: [], devices: [] });
@@ -72,6 +73,38 @@ describe('planRoomSync', () => {
     const plan = planRoomSync(p, snap);
     expect(plan.assign.map((x) => x.entityId)).toEqual([a!.device.entityId]);
     expect(plan.skipped).toContainEqual({ entityId: b!.device.entityId, reason: 'has-area' });
+  });
+
+  it('places the HA device when there is one, else the entity', () => {
+    const p = twoFloorFixture();
+    const [a, b] = linked(p);
+    const snap = empty();
+    snap.entities.push(
+      { entity_id: a!.device.entityId!, area_id: null, device_id: 'dev1' },
+      { entity_id: b!.device.entityId!, area_id: null, device_id: null },
+    );
+    snap.devices.push({ id: 'dev1', area_id: null });
+    const plan = planRoomSync(p, snap);
+    expect(plan.assign.map((x) => [x.entityId, x.deviceId])).toEqual([
+      [a!.device.entityId, 'dev1'],
+      [b!.device.entityId, null],
+    ]);
+  });
+
+  it('does not put one HA device in two rooms', () => {
+    const p = twoFloorFixture();
+    const [a, b] = linked(p);
+    // Put b in another named room of its floor.
+    b!.device.roomId = b!.floor.plan.rooms.find((r) => r.id !== a!.device.roomId && r.label)!.id;
+    const snap = empty();
+    snap.entities.push(
+      { entity_id: a!.device.entityId!, area_id: null, device_id: 'dev1' },
+      { entity_id: b!.device.entityId!, area_id: null, device_id: 'dev1' },
+    );
+    snap.devices.push({ id: 'dev1', area_id: null });
+    const plan = planRoomSync(p, snap);
+    expect(plan.assign.map((x) => x.entityId)).toEqual([a!.device.entityId]);
+    expect(plan.skipped).toContainEqual({ entityId: b!.device.entityId, reason: 'device-elsewhere' });
   });
 
   it('skips entities without a registry entry or a named room', () => {
@@ -194,5 +227,64 @@ describe('syncHaRooms', () => {
       expect(String(c.floor_id)).toMatch(/^fl\d+$/);
     }
     expect(result.entitiesAssigned).toEqual([a!.device.entityId]);
+  });
+
+  it('places devices, not their entities, and keeps going when HA refuses one', async () => {
+    const p = twoFloorFixture();
+    const [a, b] = linked(p);
+    const calls: { type: string; [k: string]: unknown }[] = [];
+    const ws = async <T>(msg: { type: string; [k: string]: unknown }): Promise<T> => {
+      calls.push(msg);
+      switch (msg.type) {
+        case 'config/floor_registry/list':
+        case 'config/area_registry/list':
+          return [] as T;
+        case 'config/device_registry/list':
+          return [{ id: 'dev1', area_id: null }] as T;
+        case 'config/entity_registry/list':
+          return [
+            { entity_id: a!.device.entityId, area_id: null, device_id: 'dev1' },
+            { entity_id: b!.device.entityId, area_id: null, device_id: null },
+          ] as T;
+        case 'config/floor_registry/create':
+          return { floor_id: 'fl', name: msg.name, level: msg.level } as T;
+        case 'config/area_registry/create':
+          return { area_id: `ar-${String(msg.name)}`, name: msg.name, floor_id: 'fl' } as T;
+        case 'config/entity_registry/update':
+          throw { code: 'invalid_format', message: 'Not allowed' };
+        default:
+          return {} as T;
+      }
+    };
+    const result = await syncHaRooms(p, ws);
+    expect(calls.filter((c) => c.type === 'config/device_registry/update')).toEqual([
+      expect.objectContaining({ device_id: 'dev1' }),
+    ]);
+    expect(result.entitiesAssigned).toEqual([a!.device.entityId]);
+    expect(result.skipped).toContainEqual({
+      entityId: b!.device.entityId,
+      reason: 'failed',
+      message: 'Not allowed',
+    });
+  });
+
+  it('stops on a lost connection instead of marking every entity failed', async () => {
+    const p = twoFloorFixture();
+    const [a] = linked(p);
+    const ws = async <T>(msg: { type: string; [k: string]: unknown }): Promise<T> => {
+      switch (msg.type) {
+        case 'config/entity_registry/list':
+          return [{ entity_id: a!.device.entityId, area_id: null, device_id: null }] as T;
+        case 'config/floor_registry/create':
+          return { floor_id: 'fl', name: msg.name, level: msg.level } as T;
+        case 'config/area_registry/create':
+          return { area_id: 'ar', name: msg.name, floor_id: 'fl' } as T;
+        case 'config/entity_registry/update':
+          throw new HaProblem('unreachable', 'Cannot reach Home Assistant');
+        default:
+          return [] as T;
+      }
+    };
+    await expect(syncHaRooms(p, ws)).rejects.toThrow('Cannot reach Home Assistant');
   });
 });

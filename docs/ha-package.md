@@ -11,10 +11,10 @@ The **Device** tool (key `E`) places Home Assistant devices on the plan. They ar
 | Light (bulb or tube light) | ceiling, wall | `Light_<Room>_NN` is the diffuser: a 0.2 m domed flush light (white `_Base` ring) on a ceiling, an 11 cm globe on a sconce plate (`_Plate`) at 2.0 m on a wall; a tube is a 1.2 m tube under or in front of its batten (`_Batten`), along the room's long side or the wall | `light`: a point light, `vertical_alignment` bottom (ceiling) or middle (wall) |
 | Ceiling fan | ceiling | `Fan_<Room>_NN` is the hub and four 1.2 m wooden blades, 0.25 m under the ceiling on a canopy and down rod (`_Rod`) | `rotate` about y, 1 turn/s (scaled by the fan's `percentage`) |
 | Air conditioner | wall, ceiling | `AC_<Room>_NN` is the white body: a rounded 0.9 x 0.3 x 0.22 m wall split unit at 2.2 m, or a 0.6 m ceiling cassette (`_Grille`); dark vent and display (`_Louver`) | `color`: cool blue, heat orange, auto green, dry violet, fan_only pale blue |
-| TV | wall, floor | `TV_<Room>_NN` is the screen of a 1.2 x 0.7 m set (dark casing and bezel `_Frame`), centre 1.3 m on a wall or 0.9 m on a pedestal (`_Stand`) | `color`: blue while `on`, `playing`, `paused`, `idle` or `buffering` |
+| TV | wall, floor | `TV_<Room>_NN` is the screen of a 1.2 x 0.7 m set (dark casing and bezel `_Frame`), centre 1.3 m on a wall or 0.9 m on a pedestal (`_Stand`) turned to face into the room | `color`: blue while `on`, `playing`, `paused`, `idle` or `buffering` |
 | Switch or plug | wall | `Switch_<Room>_NN` is an 86 mm square plate at 1.2 m with two rockers (`_Rocker`) | `color`: yellow while `on` |
 | Sensor | ceiling, wall | `Sensor_<Room>_NN` is the dome or lens: a 9 cm dome on a ring (`_Base`) on the ceiling, or a round lens on a square base at 2.2 m on a wall. A sensor saved before mounts existed (no `mount`) keeps its old 8 cm box at 1.54 m until a mount is picked; new sensors always save their mount | `color`: red while `on`, `binary_sensor` entities only (a temperature sensor is not bound) |
-| Cover | none | `Cover_<Room>_NN`, 8 cm cube at 1.5 m | none yet (keys not verified) |
+| Cover | none | `Cover_<Room>_NN`, 20 cm cube at 1.5 m | `color`: teal while `open`, `opening` or `closing` |
 | Door sensor | on its door | binds the door leaf `Door_<Room>_NN` (a double door has two) | `door` |
 
 - Ceiling and floor devices belong to the smallest room under the click. Dragging one with Select moves it into the room it lands in; dropping it outside every room leaves it where it was.
@@ -148,7 +148,7 @@ The check ran in the hidden browser pane of the Claude app, where floor3d-card t
 
 ## Known limits
 
-- Covers get a placeholder mesh but no card binding (the card's `cover` keys are not verified). Numeric sensors (temperature, humidity) are not bound; the card's `text` type could show them later.
+- Covers get a 20 cm placeholder box that turns teal while the cover is open or moving; a click opens or closes it (`homeassistant.toggle`). The card's own `cover` animation keys are not used (not verified). Numeric sensors (temperature, humidity) are not bound; the card's `text` type could show them later.
 - Wall fans, floor lamps and pedestal fans are not modelled: a fan spins about a vertical axis only, which is right for a ceiling fan.
 - Placeholders are plain boxes in the device colour; the card recolours or lights them, it does not swap in real models.
 - Floors are card levels: the card opens on the lowest floor; each level button turns its floor on or off. Checked in the Docker Home Assistant on 2026-12-10.

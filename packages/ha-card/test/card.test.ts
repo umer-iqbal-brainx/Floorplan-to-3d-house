@@ -171,8 +171,9 @@ describe('buildCardConfig', () => {
     });
     // The card toggles a light body by itself; only the details need a gesture.
     expect(by('light.living_tube').map((e) => e.type3d)).toEqual(['light', 'gesture']);
-    // Covers stay unbound.
-    expect(by('cover.living_blind')).toEqual([]);
+    // A cover recolours while open and a click opens or closes it.
+    expect(by('cover.living_blind').map((e) => e.type3d)).toEqual(['color', 'gesture']);
+    expect(by('cover.living_blind')[0]).toMatchObject({ object_id: 'Cover_LivingRoom_01' });
     // Every bound object exists in the HA GLB.
     const names = new Set<string>();
     buildHouse(applianceFixture(), HA_GLB_OPTIONS).traverse((o) => names.add(o.name));

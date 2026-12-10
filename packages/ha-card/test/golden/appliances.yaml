@@ -156,3 +156,20 @@ entities:
     gesture:
       domain: homeassistant
       service: toggle
+  - entity: cover.living_blind
+    type3d: color
+    object_id: Cover_LivingRoom_01
+    colorcondition:
+      - state: open
+        color: '#3fb6a8'
+      - state: opening
+        color: '#3fb6a8'
+      - state: closing
+        color: '#3fb6a8'
+    action: overlay
+  - entity: cover.living_blind
+    type3d: gesture
+    object_id: Cover_LivingRoom_01
+    gesture:
+      domain: homeassistant
+      service: toggle

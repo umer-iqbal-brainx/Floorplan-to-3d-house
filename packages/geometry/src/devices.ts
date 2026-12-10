@@ -69,6 +69,8 @@ export function deviceSpec(d: Device): Spec {
         ? { size: [0.07, 0.09, 0.056], at: 2.2 }
         : { size: [0.11, 0.042, 0.11], at: 'ceiling' };
     case 'cover':
+      // Big enough to see and click from the card's camera (an 8 cm cube was a few pixels).
+      return { size: [0.2, 0.2, 0.2], at: 1.54 };
     case 'door':
       return { size: [0.08, 0.08, 0.08], at: 1.54 };
   }
@@ -376,15 +378,16 @@ export function deviceParts(d: Device, at: DevicePlacement): DeviceParts {
       if (mount !== undefined) return onWall ? wallSensor(env) : ceilingSensor(env);
       return cube(env);
     case 'cover':
+      return cube(env, 0.1);
     case 'door':
       return cube(env);
   }
 }
 
-/** The 8 cm placeholder box of covers, door sensors and sensors saved before mounts. */
-function cube({ f, y0, y1 }: Envelope): DeviceParts {
+/** Placeholder box: 8 cm for door sensors and sensors saved before mounts, 20 cm for covers. */
+function cube({ f, y0, y1 }: Envelope, half = 0.04): DeviceParts {
   const body = part('fixture');
-  box(body.soup, f, [-0.04, 0.04], [-0.04, 0.04], [y0, y1]);
+  box(body.soup, f, [-half, half], [-half, half], [y0, y1]);
   return { body, details: [] };
 }
 

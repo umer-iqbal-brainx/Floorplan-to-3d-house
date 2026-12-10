@@ -7,13 +7,16 @@
  * - A room name used on more than one floor gets the floor name added, `Bedroom (First floor)`,
  *   and a name repeated on one floor a number, `Bedroom 2`, because HA area names are unique.
  * - A reused area with no floor is put on ours; one on another floor is left there.
- * - A linked entity gets its device's room as area only when neither the entity nor its HA
- *   device has an area yet. Nothing the user set in HA is moved or renamed.
+ * - A linked entity is placed in its device's room only when neither the entity nor its HA
+ *   device has an area yet. The room goes on the HA device when there is one (HA refuses an
+ *   area on an entity named after its device, and the device is what sits in the room), else
+ *   on the entity. Nothing the user set in HA is moved or renamed.
  *
  * `planRoomSync` is pure; `syncHaRooms` reads the registries and runs the plan.
  */
 import type { Project } from '@floorplan/plan-schema';
 import type { HaDevice, HaEntityEntry } from './entities';
+import { HaProblem } from './errors';
 
 /** `config/floor_registry/list` entry (fields used here). */
 export interface HaFloor {
@@ -56,13 +59,24 @@ export interface AreaStep {
   setFloor: boolean;
 }
 
-export type SkipReason = 'has-area' | 'no-registry-entry' | 'no-room';
+/**
+ * `device-elsewhere`: another linked entity of the same HA device puts that device in a different
+ * room first. `failed`: Home Assistant refused the update (the result keeps its message).
+ */
+export type SkipReason = 'has-area' | 'device-elsewhere' | 'no-registry-entry' | 'no-room' | 'failed';
+
+/** Puts a linked entity in an area: on its HA device when it has one, else on the entity. */
+export interface AssignStep {
+  entityId: string;
+  /** Area name key (key of `areas`). */
+  area: string;
+  deviceId: string | null;
+}
 
 export interface RoomSyncPlan {
   floors: FloorStep[];
   areas: AreaStep[];
-  /** Entity id -> area name (key of `areas`). */
-  assign: { entityId: string; area: string }[];
+  assign: AssignStep[];
   skipped: { entityId: string; reason: SkipReason }[];
 }
 
@@ -71,7 +85,7 @@ export interface RoomSyncResult {
   areasCreated: string[];
   areasPutOnFloor: string[];
   entitiesAssigned: string[];
-  skipped: { entityId: string; reason: SkipReason }[];
+  skipped: { entityId: string; reason: SkipReason; message?: string }[];
 }
 
 /**
@@ -163,6 +177,8 @@ export function planRoomSync(project: Project, snap: RegistrySnapshot): RoomSync
   const assign: RoomSyncPlan['assign'] = [];
   const skipped: RoomSyncPlan['skipped'] = [];
   const seen = new Set<string>();
+  /** HA device id -> area key it is being put in (two linked entities of one device). */
+  const deviceTo = new Map<string, string>();
   for (const f of floors) {
     for (const d of f.plan.devices) {
       const id = d.entityId;
@@ -174,7 +190,13 @@ export function planRoomSync(project: Project, snap: RegistrySnapshot): RoomSync
       else if (!e) skipped.push({ entityId: id, reason: 'no-registry-entry' });
       else if (e.area_id || (e.device_id && deviceArea.get(e.device_id))) {
         skipped.push({ entityId: id, reason: 'has-area' });
-      } else assign.push({ entityId: id, area });
+      } else if (e.device_id && (deviceTo.get(e.device_id) ?? area) !== area) {
+        // Another entity of the same HA device already puts it in a different room.
+        skipped.push({ entityId: id, reason: 'device-elsewhere' });
+      } else {
+        if (e.device_id) deviceTo.set(e.device_id, area);
+        assign.push({ entityId: id, area, deviceId: e.device_id });
+      }
     }
   }
   return { floors: floorSteps, areas: [...areas.values()], assign, skipped };
@@ -193,7 +215,22 @@ export async function readRegistries(ws: Ws): Promise<RegistrySnapshot> {
   return { floors, areas, entities, devices };
 }
 
-/** Creates the missing floors and areas and fills empty entity areas. */
+/** Problems that end the whole sync rather than one update. */
+const FATAL = new Set(['unreachable', 'cors', 'auth', 'not-admin', 'not-connected']);
+
+/** HA turned one command down (`{ code, message }`, or the client's `HaProblem` of it). */
+function isRefusal(err: unknown): boolean {
+  if (err instanceof HaProblem) return !FATAL.has(err.code);
+  return !!err && typeof err === 'object' && 'code' in err;
+}
+
+function refusalText(err: unknown): string {
+  const m = (err as { message?: unknown }).message;
+  const text = typeof m === 'string' ? m : 'no reason given';
+  return text.replace(/^Home Assistant said: /, '');
+}
+
+/** Creates the missing floors and areas and fills empty device and entity areas. */
 export async function syncHaRooms(project: Project, ws: Ws): Promise<RoomSyncResult> {
   const plan = planRoomSync(project, await readRegistries(ws));
   const result: RoomSyncResult = {
@@ -201,7 +238,7 @@ export async function syncHaRooms(project: Project, ws: Ws): Promise<RoomSyncRes
     areasCreated: [],
     areasPutOnFloor: [],
     entitiesAssigned: [],
-    skipped: plan.skipped,
+    skipped: [...plan.skipped],
   };
 
   const haFloorId = new Map<string, string>();
@@ -239,11 +276,27 @@ export async function syncHaRooms(project: Project, ws: Ws): Promise<RoomSyncRes
     result.areasCreated.push(a.name);
   }
 
-  for (const { entityId, area } of plan.assign) {
+  // One refused update (a read-only entity, a race with the user) does not stop the others; a
+  // lost connection or login does, so it is reported once as the sync's error.
+  const devicesDone = new Set<string>();
+  for (const { entityId, area, deviceId } of plan.assign) {
     const area_id = haAreaId.get(area);
     if (!area_id) continue;
-    await ws({ type: 'config/entity_registry/update', entity_id: entityId, area_id });
-    result.entitiesAssigned.push(entityId);
+    try {
+      if (deviceId) {
+        if (!devicesDone.has(deviceId)) {
+          await ws({ type: 'config/device_registry/update', device_id: deviceId, area_id });
+          devicesDone.add(deviceId);
+        }
+      } else {
+        await ws({ type: 'config/entity_registry/update', entity_id: entityId, area_id });
+      }
+      result.entitiesAssigned.push(entityId);
+    } catch (err) {
+      if (!isRefusal(err)) throw err;
+      const message = refusalText(err);
+      result.skipped.push({ entityId, reason: 'failed', message });
+    }
   }
   return result;
 }

@@ -104,7 +104,7 @@ In a project, the sidebar's **Home Assistant** section:
 - Each floor becomes an HA floor (`level` = floor index), each named room an HA area on that floor. An HA floor or area with the same name (case and extra spaces ignored) is reused, so a re-push creates nothing new.
 - A room name used on more than one floor gets the floor name added, for example `Bedroom (First floor)`; a name repeated on one floor gets a number, `Bedroom 2`. HA area names are unique. Unnamed rooms are skipped.
 - A reused area with no floor is put on ours; one already on another floor stays there.
-- A linked entity gets its room as area only when neither the entity nor its HA device has an area. Nothing set in HA is moved or renamed, and nothing is deleted.
+- A linked entity is placed in its room only when neither the entity nor its HA device has an area. The area goes on the HA device when there is one (HA does not allow an area on an entity named after its device, and the device is what sits in the room), else on the entity. Nothing set in HA is moved or renamed, and nothing is deleted. If HA refuses one update, the others still run and the result names the entity.
 
 HA's own area dashboards, voice commands ("turn off the lights upstairs") and automations then follow the house as drawn. If the sync fails, the card is still pushed and the result says why. Entities without a registry entry (YAML entities without a `unique_id`) cannot get an area.
 

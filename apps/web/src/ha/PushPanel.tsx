@@ -369,10 +369,28 @@ function RoomsNote({ rooms }: { rooms: RoomSyncResult | { error: string } }) {
       : '',
   ].filter(Boolean);
   const kept = rooms.skipped.filter((s) => s.reason === 'has-area').length;
+  const shared = rooms.skipped.filter((s) => s.reason === 'device-elsewhere').length;
+  const failed = rooms.skipped.filter((s) => s.reason === 'failed');
+  /** Refused entities grouped by Home Assistant's reason. */
+  const byReason = new Map<string, string[]>();
+  for (const f of failed) {
+    const why = f.message ?? 'no reason given';
+    byReason.set(why, [...(byReason.get(why) ?? []), f.entityId]);
+  }
+  const summary = parts.length
+    ? parts.join(', ')
+    : failed.length
+      ? 'nothing new placed'
+      : 'already up to date';
   return (
-    <p className="ha-note" data-tone="ok" role="status">
-      Floors and rooms: {parts.length ? parts.join(', ') : 'already up to date'}.
+    <p className="ha-note" data-tone={failed.length ? 'warn' : 'ok'} role="status">
+      Floors and rooms: {summary}.
       {kept ? ` ${plural(kept, 'device')} already had an area in Home Assistant and kept it.` : ''}
+      {shared
+        ? ` ${plural(shared, 'device')} share a Home Assistant device with one in another room and went with it.`
+        : ''}
+      {[...byReason].map(([why, ids]) => ` Home Assistant did not let us place ${ids.join(', ')}: ${why}.`)}
+      {failed.length ? ' Set those areas in Home Assistant.' : ''}
     </p>
   );
 }

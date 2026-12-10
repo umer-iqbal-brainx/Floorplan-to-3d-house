@@ -129,6 +129,7 @@ export const TOGGLE_DOMAINS = new Set([
   'climate',
   'humidifier',
   'remote',
+  'cover',
 ]);
 
 export const canToggle = (entity: string) => TOGGLE_DOMAINS.has(entity.split('.')[0] ?? '');
@@ -151,6 +152,8 @@ export const COLOR_CONDITIONS: Partial<Record<DeviceKind, { state: string; color
   switch: on('#ffc94d', 'on'),
   /** `binary_sensor` only (motion, smoke, leak...): `on` = detected. */
   sensor: on('#ff6b5b', 'on'),
+  /** Blind, shutter or curtain: open or moving shows teal, closed keeps the placeholder colour. */
+  cover: on('#3fb6a8', 'open', 'opening', 'closing'),
 };
 
 /**
@@ -159,10 +162,10 @@ export const COLOR_CONDITIONS: Partial<Record<DeviceKind, { state: string; color
  *
  * - Only devices with an `entityId` are bound.
  * - Lights bind their placeholder (`Light_<Room>_NN`) as a point light.
- * - Fans spin their blades (`rotate`); AC, TV, switch and sensor recolour (`COLOR_CONDITIONS`).
+ * - Fans spin their blades (`rotate`); AC, TV, switch, sensor and cover recolour
+ *   (`COLOR_CONDITIONS`).
  * - Door devices bind every leaf of their opening (`Door_<Room>_NN`; a double door has two),
  *   with `side`, `direction` and `doortype` from the leaf (docs/spikes/floor3d-card.md, Door rules).
- * - Covers have a placeholder mesh but no binding yet (the card's `cover` keys are unverified).
  * - Clicking a device toggles its entity when the domain can be toggled (`TOGGLE_DOMAINS`):
  *   lights by the card's own light click, the rest by a `gesture` entry. Each detail mesh gets
  *   a gesture too, so a click on the TV frame or the switch rocker works like one on the body.
