@@ -136,8 +136,8 @@ export function ConnectPage() {
   const vaultReady = status.state === 'disconnected' ? status.vaultReady : true;
 
   return (
-    <div className="ha-page">
-      <header className="ha-page-head">
+    <div className="page ha-page">
+      <header className="page-head">
         <h1>Home Assistant</h1>
         <p className="lede">
           Connect to your Home Assistant to link devices in the plan to real entities and put the 3D

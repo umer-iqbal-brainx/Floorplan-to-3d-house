@@ -36,7 +36,7 @@ export function App() {
       <header className="app-header">
         <a className="brand" href="#/">
           <BrandMark />
-          Floor plan to 3D
+          <span className="brand-text">Floor plan to 3D</span>
         </a>
         {route.page !== 'list' ? <a href="#/">All projects</a> : null}
         <span className="spacer" />
