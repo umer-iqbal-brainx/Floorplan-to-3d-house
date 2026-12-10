@@ -121,6 +121,42 @@ describe('names', () => {
   });
 });
 
+describe('repeated room names', () => {
+  it('keeps two same-name rooms on one floor as two areas', () => {
+    // The fixture's first floor has two rooms called Bedroom.
+    const plan = planRoomSync(twoFloorFixture(), empty());
+    expect(plan.areas.map((a) => a.name)).toEqual(
+      expect.arrayContaining(['Bedroom', 'Bedroom 2']),
+    );
+  });
+
+  it('puts devices of two same-name rooms in their own area', () => {
+    const p = twoFloorFixture();
+    const f1 = p.floors[1]!;
+    const light = p.floors[0]!.plan.devices.find((d) => d.kind === 'light')!;
+    f1.plan.devices.push(
+      { ...light, id: 'd1', roomId: 'r-bed1', entityId: 'light.bed_one' },
+      { ...light, id: 'd2', roomId: 'r-bed2', entityId: 'light.bed_two' },
+    );
+    const snap = empty();
+    for (const id of ['light.bed_one', 'light.bed_two']) {
+      snap.entities.push({ entity_id: id, area_id: null, device_id: null });
+    }
+    const assign = new Map(planRoomSync(p, snap).assign.map((x) => [x.entityId, x.area]));
+    expect(assign.get('light.bed_one')).toBe(nameKey('Bedroom'));
+    expect(assign.get('light.bed_two')).toBe(nameKey('Bedroom 2'));
+  });
+
+  it('does not number a room into the name of another room', () => {
+    const p = twoFloorFixture();
+    // Bedroom, Bedroom, and a room really called Bedroom 2.
+    p.floors[1]!.plan.rooms[2]!.label = 'Bedroom 2';
+    const names = planRoomSync(p, empty()).areas.map((a) => a.name);
+    expect(names).toEqual(expect.arrayContaining(['Bedroom', 'Bedroom 3', 'Bedroom 2']));
+    expect(names).not.toContain('Bedroom 2 2');
+  });
+});
+
 describe('syncHaRooms', () => {
   it('creates floors, then areas on them, then fills empty entity areas', async () => {
     const p = twoFloorFixture();

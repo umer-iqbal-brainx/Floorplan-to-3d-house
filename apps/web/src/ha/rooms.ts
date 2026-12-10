@@ -5,7 +5,7 @@
  * - Each plan floor becomes an HA floor (`level` = floor index); each named room an HA area on
  *   that floor. An HA floor or area with the same name (case and spacing ignored) is reused.
  * - A room name used on more than one floor gets the floor name added, `Bedroom (First floor)`,
- *   because HA area names are unique.
+ *   and a name repeated on one floor a number, `Bedroom 2`, because HA area names are unique.
  * - A reused area with no floor is put on ours; one on another floor is left there.
  * - A linked entity gets its device's room as area only when neither the entity nor its HA
  *   device has an area yet. Nothing the user set in HA is moved or renamed.
@@ -122,26 +122,40 @@ export function planRoomSync(project: Project, snap: RegistrySnapshot): RoomSync
     }
   }
 
+  // Base name per named room, in floor then plan order.
+  const rooms = floors.flatMap((f) =>
+    f.plan.rooms.flatMap((r) => {
+      const label = r.label.trim().replace(/\s+/g, ' ');
+      if (!label) return [];
+      const shared = (floorsOfLabel.get(nameKey(label))?.size ?? 0) > 1;
+      return [{ f, r, base: shared ? `${label} (${names.get(f.id)!})` : label }];
+    }),
+  );
+  // Every base name is taken before numbering, so a room really called `Bedroom 2` keeps it.
+  const taken = new Set(rooms.map((x) => nameKey(x.base)));
+
   const areas = new Map<string, AreaStep>();
   /** `floorId\0roomId` -> area name key. */
   const areaOfRoom = new Map<string, string>();
-  for (const f of floors) {
-    for (const r of f.plan.rooms) {
-      const label = r.label.trim().replace(/\s+/g, ' ');
-      if (!label) continue;
-      const shared = (floorsOfLabel.get(nameKey(label))?.size ?? 0) > 1;
-      const name = shared ? `${label} (${names.get(f.id)!})` : label;
-      const k = nameKey(name);
-      areaOfRoom.set(`${f.id}\0${r.id}`, k);
-      if (areas.has(k)) continue;
-      const found = haAreaByName.get(k);
-      areas.set(k, {
-        name,
-        floorId: f.id,
-        ha: found ? { id: found.area_id } : { create: k },
-        setFloor: !!found && found.floor_id === null,
-      });
+  for (const { f, r, base } of rooms) {
+    // Two rooms with one name on the same floor stay two areas: `Bedroom`, `Bedroom 2`. The
+    // first in plan order keeps the plain name, so reordering rooms can swap the two.
+    let name = base;
+    if (areas.has(nameKey(name))) {
+      let n = 2;
+      while (taken.has(nameKey(`${base} ${n}`))) n++;
+      name = `${base} ${n}`;
+      taken.add(nameKey(name));
     }
+    const k = nameKey(name);
+    areaOfRoom.set(`${f.id}\0${r.id}`, k);
+    const found = haAreaByName.get(k);
+    areas.set(k, {
+      name,
+      floorId: f.id,
+      ha: found ? { id: found.area_id } : { create: k },
+      setFloor: !!found && found.floor_id === null,
+    });
   }
 
   const entry = new Map(snap.entities.map((e) => [e.entity_id, e]));

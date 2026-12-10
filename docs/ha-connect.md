@@ -102,7 +102,7 @@ In a project, the sidebar's **Home Assistant** section:
 **Sync floors and rooms to Home Assistant** (on by default) runs after the card is saved (`apps/web/src/ha/rooms.ts`):
 
 - Each floor becomes an HA floor (`level` = floor index), each named room an HA area on that floor. An HA floor or area with the same name (case and extra spaces ignored) is reused, so a re-push creates nothing new.
-- A room name used on more than one floor gets the floor name added, for example `Bedroom (First floor)`, because HA area names are unique. Unnamed rooms are skipped.
+- A room name used on more than one floor gets the floor name added, for example `Bedroom (First floor)`; a name repeated on one floor gets a number, `Bedroom 2`. HA area names are unique. Unnamed rooms are skipped.
 - A reused area with no floor is put on ours; one already on another floor stays there.
 - A linked entity gets its room as area only when neither the entity nor its HA device has an area. Nothing set in HA is moved or renamed, and nothing is deleted.
 

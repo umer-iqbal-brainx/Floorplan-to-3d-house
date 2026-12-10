@@ -151,5 +151,5 @@ The check ran in the hidden browser pane of the Claude app, where floor3d-card t
 - Covers get a placeholder mesh but no card binding (the card's `cover` keys are not verified). Numeric sensors (temperature, humidity) are not bound; the card's `text` type could show them later.
 - Wall fans, floor lamps and pedestal fans are not modelled: a fan spins about a vertical axis only, which is right for a ceiling fan.
 - Placeholders are plain boxes in the device colour; the card recolours or lights them, it does not swap in real models.
-- Floors are card levels: the card opens on the lowest floor and its level buttons switch floors. Not yet checked in a running Home Assistant (the level rules come from the card source).
+- Floors are card levels: the card opens on the lowest floor; each level button turns its floor on or off. Checked in the Docker Home Assistant on 2026-12-10.
 - `/local/` has no auth: anyone who can reach Home Assistant can fetch the model.
