@@ -42,6 +42,9 @@ export const RawExtractionSchema = z.object({
       dimension_text: z.string().nullable(),
       width_m: n.nullable(),
       length_m: n.nullable(),
+      // Answers from before open areas were read have neither: every room is walled.
+      kind: z.enum(['room', 'garden', 'open_space', 'porch']).default('room'),
+      covered: z.boolean().nullable().default(null),
       confidence: n,
     }),
   ),

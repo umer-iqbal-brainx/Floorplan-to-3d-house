@@ -69,6 +69,25 @@ Rooms
   "4.20 x 3.60").
 - width_m / length_m: that size converted to metres (feet-inches: 1 ft = 0.3048 m,
   1 in = 0.0254 m). null if no size is printed.
+- kind: "room" for a space enclosed by walls. For an open area, see below.
+- covered: null for rooms.
+
+Open areas (gardens, open spaces, porches)
+- Also list labelled outdoor or open areas that have no walls around them, as entries in
+  "rooms" with their own kind:
+  - "garden": garden, lawn, yard, backyard, landscaping, green area, planting beds.
+  - "porch": porch, veranda, verandah, sit-out, car porch, entrance canopy.
+  - "open_space": patio, terrace, deck, courtyard, balcony, open area, driveway,
+    parking, or any other labelled open space that is not a garden or porch.
+- polygon: the outline as drawn (edge of paving, fence or boundary line, the porch
+  slab), clockwise, in pixels. Where the area meets the house, follow the outer face of
+  the house wall.
+- Never add walls for an open area: fences, railings, boundary lines, paving edges,
+  steps and posts are not walls. Columns or posts may hold up a porch roof.
+- covered: for a porch, true when a roof, canopy or slab over it is drawn or labelled
+  (often a dashed outline, "covered", "roof over"), false when it is open, null when
+  you cannot tell. null for gardens and open spaces.
+- Leave out areas with no label and no clear use, and the plot boundary itself.
 
 Stairs
 - polygon around the stair, number of treads if countable, and direction "up" or "down"
@@ -133,7 +152,9 @@ Compare them. Return the full corrected JSON in the same schema:
 - move endpoints that are off the drawn wall centre,
 - fix openings that are on the wrong wall or the wrong size,
 - add missing devices, remove green dots that are not devices, and move dots that are
-  off the centre of their symbol.
+  off the centre of their symbol,
+- keep open areas (gardens, open spaces, porches) as they are drawn: never add walls
+  around them, and remove red lines drawn on fences, railings or paving edges.
 If nothing needs changing, return the JSON unchanged.
 
 {{previous_json}}
@@ -190,7 +211,7 @@ If nothing needs changing, return the JSON unchanged.
       "type": "array",
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["id", "label", "polygon", "dimension_text", "width_m", "length_m", "confidence"],
+        "required": ["id", "label", "polygon", "dimension_text", "width_m", "length_m", "kind", "covered", "confidence"],
         "properties": {
           "id": { "type": "string" },
           "label": { "type": "string" },
@@ -201,6 +222,8 @@ If nothing needs changing, return the JSON unchanged.
           "dimension_text": { "type": ["string", "null"] },
           "width_m": { "type": ["number", "null"] },
           "length_m": { "type": ["number", "null"] },
+          "kind": { "type": "string", "enum": ["room", "garden", "open_space", "porch"] },
+          "covered": { "type": ["boolean", "null"] },
           "confidence": { "type": "number" }
         }
       }

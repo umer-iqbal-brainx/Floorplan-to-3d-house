@@ -139,7 +139,15 @@ export function toPlanDoc(p: AiPlan, opts: MapOptions): MappedPlan {
     }
     const id = nextId('room');
     confidence[id] = r.confidence;
-    rooms.push({ id, label: r.label, polygon: r.polygon.map(pt) });
+    rooms.push({
+      id,
+      label: r.label,
+      polygon: r.polygon.map(pt),
+      // Open areas keep their outline: wall edits in the editor never re-detect them.
+      ...(r.kind === 'room' ? {} : { openKind: r.kind }),
+      // Only a porch can carry a cover; omitted means open to the sky.
+      ...(r.kind === 'porch' && r.covered === true ? { covered: true } : {}),
+    });
   }
 
   const stairs: Stair[] = [];

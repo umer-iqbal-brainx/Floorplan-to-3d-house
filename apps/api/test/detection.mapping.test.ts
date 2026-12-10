@@ -202,6 +202,61 @@ describe('AI draft from a Claude answer', () => {
   });
 });
 
+describe('open areas from a Claude answer', () => {
+  const area = (id: string, label: string, kind: string, covered: boolean | null, y0: number) => ({
+    id,
+    label,
+    polygon: [
+      [54, y0],
+      [246, y0],
+      [246, y0 + 40],
+      [54, y0 + 40],
+    ],
+    dimension_text: null,
+    width_m: null,
+    length_m: null,
+    kind,
+    covered,
+    confidence: 0.8,
+  });
+  const base = fixture as { rooms: unknown[] };
+  const withAreas = parseRaw({
+    ...base,
+    rooms: [
+      ...base.rooms,
+      area('a1', 'Porch', 'porch', true, 350),
+      area('a2', 'Sit-out', 'porch', false, 350),
+      area('a3', 'Garden', 'garden', null, 0),
+      // A cover on a garden is not possible: dropped, not an invalid plan.
+      area('a4', 'Patio', 'open_space', true, 0),
+    ],
+  })!;
+  const out = toPlanDoc(postprocess(withAreas, { originalWidth: 1000, originalHeight: 800 }).plan, {
+    floorId: 'f0',
+    stairTarget: floorAbove,
+  }).plan;
+  const byLabel = (l: string) => out.rooms.find((r) => r.label === l)!;
+
+  it('maps each kind to an open area and keeps walled rooms as they were', () => {
+    expect(byLabel('Living Room').openKind).toBeUndefined();
+    expect(byLabel('Garden').openKind).toBe('garden');
+    expect(byLabel('Patio').openKind).toBe('open_space');
+    expect(byLabel('Porch').openKind).toBe('porch');
+  });
+
+  it('covers only porches Claude saw a roof over', () => {
+    expect(byLabel('Porch').covered).toBe(true);
+    expect(byLabel('Sit-out').covered).toBeUndefined();
+    expect(byLabel('Patio').covered).toBeUndefined();
+    const parsed = PlanDocSchema.safeParse(out);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+  });
+
+  it('reads an answer from before open areas as walled rooms', () => {
+    expect(raw.rooms.every((r) => r.kind === 'room' && r.covered === null)).toBe(true);
+  });
+});
+
 describe('prompt', () => {
   it('fills every placeholder of the pass-1 message', () => {
     const text = fill(PASS1_TEMPLATE, {
@@ -269,5 +324,11 @@ describe('Claude client choice', () => {
 
   it('has a system prompt', () => {
     expect(SYSTEM_PROMPT).toMatch(/floor plans/);
+  });
+
+  it('asks for gardens, open spaces and porches without walls', () => {
+    expect(SYSTEM_PROMPT).toMatch(/Open areas \(gardens, open spaces, porches\)/);
+    expect(SYSTEM_PROMPT).toMatch(/Never add walls for an open area/);
+    expect(PASS2_TEMPLATE).toMatch(/never add walls\s+around them/);
   });
 });

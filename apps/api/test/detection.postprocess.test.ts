@@ -216,6 +216,8 @@ describe('polygons', () => {
         dimension_text: null,
         width_m: null,
         length_m: null,
+        kind: 'room',
+        covered: null,
         confidence: 1,
       },
     ];

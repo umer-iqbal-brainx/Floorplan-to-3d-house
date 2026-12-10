@@ -440,6 +440,8 @@ export function toPlan(
     dimensionText: r.dimension_text,
     widthM: r.width_m,
     lengthM: r.length_m,
+    kind: r.kind,
+    covered: r.covered,
     confidence: r.confidence,
   }));
   const stairs: PlanStair[] = raw.stairs.map((s) => ({

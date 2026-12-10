@@ -9,6 +9,8 @@ export type OpeningType =
   'door' | 'sliding_door' | 'double_door' | 'garage_door' | 'window' | 'opening';
 export type HingeSide = 'start' | 'end';
 export type SwingSide = 'left' | 'right';
+/** `room`: enclosed by walls. The others are open areas: drawn without walls. */
+export type RawRoomKind = 'room' | 'garden' | 'open_space' | 'porch';
 
 export interface RawWall {
   id: string;
@@ -39,6 +41,9 @@ export interface RawRoom {
   dimension_text: string | null;
   width_m: number | null;
   length_m: number | null;
+  kind: RawRoomKind;
+  /** Porches: a roof or canopy is drawn over it. null when unknown or not a porch. */
+  covered: boolean | null;
   confidence: number;
 }
 export interface RawStair {
@@ -121,6 +126,8 @@ export interface PlanRoom {
   dimensionText: string | null;
   widthM: number | null;
   lengthM: number | null;
+  kind: RawRoomKind;
+  covered: boolean | null;
   confidence: number;
 }
 export interface PlanStair {
